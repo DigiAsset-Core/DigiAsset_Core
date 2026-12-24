@@ -155,7 +155,9 @@ jobs:
           # GUI - qt/CMakeLists.txt builds a .app on Apple so macdeployqt has a bundle to work on
           "$QT_ROOT_DIR/bin/macdeployqt" bin/digiasset_core-qt.app -always-overwrite
           assert_self_contained "GUI" bin/digiasset_core-qt.app/Contents/MacOS/digiasset_core-qt
-          # Apple Silicon refuses to start anything whose signature was broken by the bundling
+          # Bundling invalidates the signature and Apple Silicon refuses to start such an app.
+          # This is an ad hoc signature: it makes the app run, it does not identify a developer.
+          codesign --force --deep --sign - bin/digiasset_core-qt.app
           codesign --verify --deep --strict bin/digiasset_core-qt.app
 
           # daemon - a plain executable, so its Homebrew dylibs are copied in beside it

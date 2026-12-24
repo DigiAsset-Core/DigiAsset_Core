@@ -30,6 +30,19 @@ jobs:
             -DBUILD_CLI=OFF -DBUILD_WEB=OFF -DBUILD_QT=OFF
           cmake --build build -j$(nproc) --target Google_Tests_run
 
+      # These need a live DigiByte Core and IPFS node, or the database only a run against them
+      # creates.  They are left out by name, so any new test runs here unless it is added.
+      # Run them by hand before a release - see tests/RPCMethods.cpp.
       - name: Run
         working-directory: bin
-        run: ./Google_Tests_run
+        env:
+          NEEDS_NODE: "RPCMethodsTest.*:DigiByteCore.*:DigiAssetTransaction.existingAssetTransactions:\
+            DigiAsset.getStrCount:PermanentStoragePool.mctrivia_allAddressesRecognized"
+        run: |
+          set -euo pipefail
+          touch config.cfg   # some tests only need it to exist
+          {
+            echo "### Not run here (need a live node)"
+            ./Google_Tests_run --gtest_list_tests --gtest_filter="$NEEDS_NODE" | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ./Google_Tests_run --gtest_filter="-$NEEDS_NODE"
