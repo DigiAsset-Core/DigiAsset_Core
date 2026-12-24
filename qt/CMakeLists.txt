@@ -124,6 +124,10 @@ find_package(libjson-rpc-cpp CONFIG QUIET)
 if(TARGET libjson-rpc-cpp::jsonrpccpp-common)
     target_link_libraries(digiasset_core-qt PRIVATE
             libjson-rpc-cpp::jsonrpccpp-common libjson-rpc-cpp::jsonrpccpp-client)
+elseif(TARGET libjson-rpc-cpp::jsonrpcclient)
+    # upstream's own target names, e.g. Homebrew
+    target_link_libraries(digiasset_core-qt PRIVATE
+            libjson-rpc-cpp::jsonrpccommon libjson-rpc-cpp::jsonrpcclient)
 else()
     find_package(JSONRPCCPP REQUIRED)  # custom cmake/FindJSONRPCCPP.cmake
     target_include_directories(digiasset_core-qt PRIVATE ${JSONRPCCPP_INCLUDE_DIRS})

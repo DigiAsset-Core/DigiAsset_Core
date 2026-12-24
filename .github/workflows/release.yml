@@ -34,10 +34,13 @@ jobs:
             libssl-dev \
             libcurl4-openssl-dev \
             libjsoncpp-dev \
-            libjsonrpccpp-dev \
             libboost-dev \
             libgl1-mesa-dev \
             libfuse2 file desktop-file-utils
+
+      # Ubuntu 22.04's own package is too old for the C++17 that Qt 6 needs
+      - name: Build libjson-rpc-cpp
+        run: bash packaging/build-libjson-rpc-cpp.sh
 
       # Charts is not part of qtbase and the GUI links it, so it is requested explicitly.
       - name: Install Qt
@@ -202,12 +205,27 @@ jobs:
           "VCPKG_ROOT=$env:RUNNER_TEMP\vcpkg" >> $env:GITHUB_ENV
           "VCPKG_BINARY_SOURCES=clear;files,$env:RUNNER_TEMP\vcpkg-cache,readwrite" >> $env:GITHUB_ENV
 
-      - name: Cache built dependencies
-        uses: actions/cache@v4
+      - name: Restore built dependencies
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/vcpkg-cache
           key: vcpkg-x64-windows-${{ hashFiles('vcpkg.json', 'packaging/vcpkg-ports/**') }}
           restore-keys: vcpkg-x64-windows-
+
+      - name: Build dependencies
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet x64-windows --x-install-root=build\vcpkg_installed
+          exit $LASTEXITCODE
+
+      # saved here rather than at the end of the job, so a failure further down keeps them
+      - name: Save built dependencies
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Build
         shell: pwsh
