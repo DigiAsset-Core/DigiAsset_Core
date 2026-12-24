@@ -98,6 +98,10 @@ namespace RPC {
                 if (height==0) break;   //unlikely but this allows blocks 1 to 9 to be used still
             }
 
+            //"out of 0" has no answer, and the modulo would divide by zero - a hardware fault no
+            //catch handles, so one RPC call ended the node.
+            if (outOf == 0) throw DigiByteException(RPC_INVALID_PARAMS, "out of must be at least 1");
+
             //hash the value
             SHA256 sha256;
             sha256.update(dataToHash.data(), dataToHash.size());

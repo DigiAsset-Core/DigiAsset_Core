@@ -76,6 +76,7 @@ class DigiByteTransaction {
     friend class DigiByteTransactionBuilder_burnRoundTrip_Test;
     friend class DigiByteTransactionBuilder_burnAllRoundTrip_Test;
     friend class DigiByteTransactionBuilder_burnUnbalancedThrows_Test;
+    friend class AssetSafetyRulesHarness; //tests/AssetSafetyRulesTest.cpp drives decodeAssetTransfer directly
 
 public:
     explicit DigiByteTransaction();

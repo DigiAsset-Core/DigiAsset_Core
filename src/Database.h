@@ -425,6 +425,8 @@ public:
     void addWatchAddress(const std::string& address);
 
     //flag table
+    int getRangeOverflowRepairFrom();   //height the range-overflow repair last ran from, 0 if never
+    void setRangeOverflowRepairFrom(int height);
     int getBeenPrunedExchangeHistory(); //-1 = never, above=height which anything below may be pruned
     int getBeenPrunedUTXOHistory();     //-1 = never, above=height which anything below may be pruned
     int getBeenPrunedVoteHistory();     //-1 = never, above=height which anything below may be pruned

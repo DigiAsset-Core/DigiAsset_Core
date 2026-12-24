@@ -53,6 +53,10 @@ namespace RPC {
         std::atomic<bool> _stopRequested{false};
         std::thread _acceptThread;
 
+        //connections accepted and not yet finished; past the cap new ones are closed at once
+        std::atomic<int> _openConnections{0};
+        static constexpr int MAX_OPEN_CONNECTIONS = 64;
+
         //functions to handle requests
         Value parseRequest(tcp::socket& socket);
         void accept();
@@ -72,6 +76,7 @@ namespace RPC {
         void stop();
         unsigned int getPort();
         bool isRPCAllowed(const string& method);
+        static bool isCoreAdminMethod(const string& method);
         Value executeCall(const std::string& methodName, const Json::Value& params, const Json::Value& id=1);
 
     };

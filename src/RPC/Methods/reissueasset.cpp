@@ -8,6 +8,7 @@
 #include "DigiByteTransaction.h"
 #include "RPC/Response.h"
 #include "RPC/Server.h"
+#include <cmath>
 #include <jsoncpp/json/value.h>
 
 namespace RPC {
@@ -37,6 +38,8 @@ namespace RPC {
         *   "outputs", "estimatedMinerFee", "estimatedTotal"(decimal DGB strings), "sats"{...}
         */
         extern const Response reissueasset(const Json::Value& params) {
+            //one wallet spend at a time, from choosing coins to the broadcast(see AssetWallet::spendMutex)
+            std::lock_guard<std::recursive_mutex> spending(AssetWallet::spendMutex());
             if (params.size() < 2 || params.size() > 3) {
                 throw DigiByteException(RPC_INVALID_PARAMS, "Invalid params");
             }
@@ -101,14 +104,34 @@ namespace RPC {
             if (issuerAddress.empty()) {
                 throw DigiByteException(RPC_MISC_ERROR, "Could not determine the asset's issuer address");
             }
+            //Only a coin known to be asset free.  getWalletUTXOs reports a coin the analyzer has
+            //not reached yet as having no assets, and an issuance burns whatever its inputs carry -
+            //so reissuing twice quickly could spend the coin holding the previous reissue's new
+            //units.  A coin with no database row counts as asset free only once its height is
+            //indexed(as in fundSignSend's coin locking)
+            DigiByteCore* dgb = main->getDigiByteCore();
+            unsigned int chainHeight = dgb->getBlockCount();
             AssetUTXO issuerInput;
             bool foundInput = false;
-            for (const AssetUTXO& utxo: AssetWallet::getWalletUTXOs(1)) {
-                if ((utxo.address == issuerAddress) && (utxo.assets.empty())) {
-                    issuerInput = utxo;
-                    foundInput = true;
-                    break;
+            for (const unspenttxout_t& coin: dgb->listUnspent(1)) {
+                if (coin.address != issuerAddress) continue;
+                if ((coin.confirmations <= 0) || (static_cast<unsigned int>(coin.confirmations) > chainHeight)) continue;
+                unsigned int coinHeight = chainHeight - static_cast<unsigned int>(coin.confirmations) + 1;
+                AssetUTXO candidate;
+                try {
+                    candidate = db->getAssetUTXO(coin.txid, coin.n);
+                    if (!candidate.assets.empty()) continue;
+                } catch (const Database::exceptionDataPruned&) {
+                    if (!db->isHeightIndexed(coinHeight)) continue;
+                    candidate.txid = coin.txid;
+                    candidate.vout = coin.n;
+                    candidate.assets.clear();
                 }
+                candidate.address = coin.address;
+                candidate.digibyte = static_cast<uint64_t>(llround(coin.amount * 100000000.0));
+                issuerInput = candidate;
+                foundInput = true;
+                break;
             }
             if (!foundInput) {
                 throw DigiByteException(RPC_WALLET_INSUFFICIENT_FUNDS,

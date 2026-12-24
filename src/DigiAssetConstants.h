@@ -18,6 +18,30 @@ namespace DigiAssetConstants {
      */
     const uint64_t DIGIBYTE_DUST = 10000;
 
+    /**
+     * Asset transfer safety rules apply from this height (about 30 days after they were written,
+     * at 24,724,594 on 2026-12-12).  Below it every transaction decodes exactly as before, so the
+     * history every node has already indexed cannot change; from it on:
+     *  - (a range instruction whose total overflows 64 bits is invalid at EVERY height - it was
+     *    exploited before this one; see RANGE_OVERFLOW_REPAIR_HEIGHT);
+     *  - a transfer whose instruction data is cut short is invalid (it skipped the asset rules);
+     *  - royalty arithmetic cannot wrap, and a rate that rounds to 0 no longer makes the
+     *    royalty impossible to pay.
+     * An invalid instruction is handled the way every other invalid instruction already is: all
+     * input assets go to the change output and the asset rules are checked on that.
+     */
+    const unsigned int ASSET_SAFETY_RULES_HEIGHT = 24900000;
+
+    /**
+     * Range-transfer overflow: (output + 1) * amount wrapped around 2^64, so a range transfer took
+     * a couple of units from its inputs and credited every output with the full amount.  It was
+     * used on mainnet from block 24,782,330 (3b57f6bd430be307a6ceec5f20b4ea23ab5ef7e7f657c232a35b63c674372214),
+     * minting units of locked assets, so the rule refusing it applies at every height.  A node that
+     * indexed past this height before the fix re-reads every block from here once
+     * (ChainAnalyzer::phaseRangeOverflowRepair; config rangeoverflowrepairfrom, 0 = off).
+     */
+    const unsigned int RANGE_OVERFLOW_REPAIR_HEIGHT = 24782330;
+
 
         /**
      * List of addresses that can be used for voting without hard encoding the addresses you wish to use in to the asset issuance.

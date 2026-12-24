@@ -119,7 +119,11 @@ void DigiAssetRules::decodeApproval(const getrawtransaction_t& txData, BitIO& da
                     -1); //move back 1 bit since this 0 is part of output number
             unsigned int start = dataStream.getFixedPrecision();
             unsigned int length = dataStream.getFixedPrecision();
+            //Both come from chain data: unchecked, vout[outputNum] read past the end (a crash).
+            //out_of_range makes processIssuance treat the issuance as invalid.
+            if ((uint64_t) start + length > txData.vout.size()) throw out_of_range("approval range out of bounds");
             for (unsigned int outputNum = start; outputNum < start + length; outputNum++) {
+                if (txData.vout[outputNum].scriptPubKey.addresses.empty()) throw out_of_range("approval output has no address");
                 _signers.emplace_back(Signer{
                         .address = txData.vout[outputNum].scriptPubKey.addresses[0],
                         .weight = txData.vout[outputNum].valueS - 600});
@@ -138,6 +142,7 @@ void DigiAssetRules::decodeApproval(const getrawtransaction_t& txData, BitIO& da
                 notDone = false;
             } else {
                 unsigned int outputNum = temp - 1;
+                if (outputNum >= txData.vout.size() || txData.vout[outputNum].scriptPubKey.addresses.empty()) throw out_of_range("approval output out of bounds");
                 _signers.emplace_back(Signer{
                         .address = txData.vout[outputNum].scriptPubKey.addresses[0],
                         .weight = dataStream.getFixedPrecision()});
@@ -161,13 +166,16 @@ void DigiAssetRules::decodeRoyaltyUnits(const getrawtransaction_t& txData, BitIO
     if (dataStream.getBits(1) == 1) {
 
         //standard currency
-        _exchangeRate = DigiAssetConstants::standardExchangeRates[dataStream.getBits(7)];
+        unsigned int erIndex = dataStream.getBits(7); //0..127 but only 20 standard rates exist
+        if (erIndex >= DigiAssetConstants::standardExchangeRatesCount) throw out_of_range("standard exchange rate index out of bounds");
+        _exchangeRate = DigiAssetConstants::standardExchangeRates[erIndex];
 
     } else {
 
         //non standard
         dataStream.movePositionBy(-1);
         unsigned int output = dataStream.getFixedPrecision();
+        if (output >= txData.vout.size() || txData.vout[output].scriptPubKey.addresses.empty()) throw out_of_range("royalty units output out of bounds");
         string address = txData.vout[output].scriptPubKey.addresses[0];
         _exchangeRate = {
                 .address = address,
@@ -191,8 +199,12 @@ void DigiAssetRules::decodeRoyaltyUnits(const getrawtransaction_t& txData, BitIO
 void DigiAssetRules::decodeRoyalties(const getrawtransaction_t& txData, BitIO& dataStream) {
     unsigned int start = dataStream.getFixedPrecision();
     unsigned int length = dataStream.getFixedPrecision();
-    if (start+length>txData.vout.size()) throw out_of_range("start plus length greater then total");
+    //64 bit sum: start + length can wrap an unsigned int and slip past the bound
+    if ((uint64_t) start + length > txData.vout.size()) throw out_of_range("start plus length greater then total");
     for (unsigned int outputNum = start; outputNum < start + length; outputNum++) {
+        //An OP_RETURN or nonstandard output has no address.  addresses[0] on it is undefined
+        //behaviour that no catch can stop - the node crashed on this block on every restart.
+        if (txData.vout[outputNum].scriptPubKey.addresses.empty()) throw out_of_range("royalty output has no address");
         _royalties.emplace_back(Royalty{
                 .address = txData.vout[outputNum].scriptPubKey.addresses[0],
                 .amount = txData.vout[outputNum].valueS});
@@ -250,6 +262,7 @@ void DigiAssetRules::decodeVoteAndExpiry(const getrawtransaction_t& txData, BitI
     //get address list
     if (voteStart == -1) {
         //default list(recommended as counts are tracked and garbage auto collected)
+        if (voteLength > DigiAssetConstants::standardVoteCount) throw out_of_range("vote length exceeds standard address list");
         for (unsigned char i = 0; i < voteLength; i++) {
             _voteOptions.emplace_back(VoteOption{
                     .address = DigiAssetConstants::standardVoteAddresses[i],
@@ -258,7 +271,9 @@ void DigiAssetRules::decodeVoteAndExpiry(const getrawtransaction_t& txData, BitI
 
     } else {
         //from outputs
+        if (voteStart < 0 || (uint64_t)(unsigned) voteStart + voteLength > txData.vout.size()) throw out_of_range("vote outputs out of bounds");
         for (unsigned int outputNum = voteStart; outputNum < (unsigned) voteStart + voteLength; outputNum++) {
+            if (txData.vout[outputNum].scriptPubKey.addresses.empty()) throw out_of_range("vote output has no address");
             _voteOptions.emplace_back(VoteOption{
                     .address = txData.vout[outputNum].scriptPubKey.addresses[0],
                     .label = ""});

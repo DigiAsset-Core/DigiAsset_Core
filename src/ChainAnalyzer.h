@@ -114,6 +114,7 @@ private:
     bool _storeNonAssetUTXOs;   //if false won't bother storing NonAsset UTXOS
     bool _verifyDatabaseWrite;  //if set to false will write without checking
     bool _showAllBlockSyncTime; //if true will not collapse blocks of 100 together when behind
+    int _rangeOverflowRepairFrom; //config rangeoverflowrepairfrom: first block re-read by phaseRangeOverflowRepair
 
     //config variable(meta data) - need to be static or make entire thing singleton.  decided to make static
     static unsigned int _pinAssetIcon;
@@ -154,6 +155,7 @@ private:
 
     //phases functions
     void phaseRewind();
+    void phaseRangeOverflowRepair(); //re-read blocks decoded before the range-transfer overflow fix, once
     void phaseSync();
     void phasePrune();
 

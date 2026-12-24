@@ -13,6 +13,7 @@
 #include "DigiAssetConstants.h"
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <iostream>
 
 using namespace std;
@@ -140,11 +141,18 @@ bool DigiByteTransaction::decodeExchangeRate(const getrawtransaction_t& txData, 
     if (txData.vin.size() != 1) return false;
     if (txData.vout.size() != 2) return false;
 
-    //check first output is an op_return
-    BitIO dataStream = BitIO::makeHexString(txData.vout[0].scriptPubKey.hex);
-    if (!dataStream.checkIsBitcoinOpReturn()) return false;                         //not an OP_RETURN
-    if (dataStream.getBitcoinDataHeader() != BITIO_BITCOIN_TYPE_DATA) return false; //not data
-    dataStream = dataStream.copyBitcoinData();                                      //strip the header out
+    //check first output is an op_return.  A header BitIO cannot read (it throws out_of_range on a
+    //reserved opcode or a push longer than the data) is simply not an exchange rate - letting it
+    //escape stalled the chain analyzer on this block for good.
+    BitIO dataStream;
+    try {
+        dataStream = BitIO::makeHexString(txData.vout[0].scriptPubKey.hex);
+        if (!dataStream.checkIsBitcoinOpReturn()) return false;                         //not an OP_RETURN
+        if (dataStream.getBitcoinDataHeader() != BITIO_BITCOIN_TYPE_DATA) return false; //not data
+        dataStream = dataStream.copyBitcoinData();                                      //strip the header out
+    } catch (const out_of_range&) {
+        return false;
+    }
 
     //check data is a multiple of 8 bytes
     if (dataStream.getLength() % 64 != 0) return false;
@@ -178,11 +186,20 @@ bool DigiByteTransaction::decodeKYC(const getrawtransaction_t& txData, int dataI
     //quick check op_return in correct spot
     if (dataIndex != 1) return false;
 
-    //process
-    unsigned int txType = _kycData.processTX(txData, _height, [this](string txid, unsigned int vout) -> string {
-        Database* db = AppMain::GetInstance()->getDatabase();
-        return db->getSendingAddress(txid, vout);
-    });
+    //process.  out_of_range here means the OP_RETURN was too short to hold what the layout needs
+    //(BitIO ran off the end); that makes it not a KYC transaction rather than a reason to stall the
+    //chain analyzer on this block, which is what happened when it escaped.  The address lookups
+    //throw Database exceptions, not out_of_range, so a database fault still fails the block.
+    unsigned int txType;
+    try {
+        txType = _kycData.processTX(txData, _height, [this](string txid, unsigned int vout) -> string {
+            Database* db = AppMain::GetInstance()->getDatabase();
+            return db->getSendingAddress(txid, vout);
+        });
+    } catch (const out_of_range&) {
+        _kycData = KYC();
+        return false;
+    }
     if (txType == KYC::NA) return false;
     if (txType == KYC::VERIFY) {
         _txType = KYC_ISSUANCE;
@@ -253,6 +270,12 @@ bool DigiByteTransaction::decodeAssetTX(const getrawtransaction_t& txData, int d
             return true;
         } catch (const DigiAsset::exception& e) {
             return false;
+        } catch (const out_of_range& e) {
+            //The transfer section ran off the end of the data.  This used to escape and stall the
+            //chain analyzer on this block for good, so no node has ever recorded such an issuance:
+            //treating it as not an issuance changes no existing balance.
+            for (AssetUTXO& output: _outputs) output.assets.clear();
+            return false;
         }
     } else if (opcode < 48) {
 
@@ -318,18 +341,51 @@ void DigiByteTransaction::decodeAssetTransfer(BitIO& dataStream, const vector<As
         inputs.emplace_back(vin.assets); //copy the assets
     }
 
+    //An invalid instruction undoes every instruction before it: nothing reaches the outputs and
+    //all the input assets fall through to change below, where the asset rules are checked.
+    auto abandonInstructions = [&]() {
+        //remove any assets that where already applied
+        for (AssetUTXO& vout: _outputs) {
+            vout.assets.clear();
+        }
+
+        //reset inputs
+        inputs.clear();
+        for (const AssetUTXO& vin: inputAssets) {
+            if (vin.assets.empty()) continue;
+            inputs.emplace_back(vin.assets); //copy the assets
+        }
+    };
+    const bool safetyRules = (_height >= DigiAssetConstants::ASSET_SAFETY_RULES_HEIGHT);
+
     //read transfer instructions
     size_t footerBitCount = (type == DIGIASSET_ISSUANCE) ? 8 : 0;
     while (dataStream.getNumberOfBitLeft() > footerBitCount) {
         //read the instruction
-        bool skip = dataStream.getBits(1);
-        bool range = dataStream.getBits(1);
-        bool percent = dataStream.getBits(1);
-        uint16_t output = range ? dataStream.getBits(13) : dataStream.getBits(5);
-        uint64_t amount = percent ?
-                                  inputs[index][0].getCount() * (dataStream.getBits(8)+1) / 256 : //if a percentage mode amount is 1 byte value.  0xff=100%, 0x00=0.39%
-                                  dataStream.getFixedPrecision();
-        uint64_t totalAmount = range ? (output + 1) * amount : amount;
+        bool skip, range, percent;
+        uint16_t output;
+        uint32_t percentByte;
+        uint64_t fixedAmount;
+        try {
+            skip = dataStream.getBits(1);
+            range = dataStream.getBits(1);
+            percent = dataStream.getBits(1);
+            output = range ? dataStream.getBits(13) : dataStream.getBits(5);
+            //Read the amount bits now but use inputs[index][0] (percent mode) only after the
+            //bounds check below: index can be past the inputs, and operator[] there is undefined
+            //behaviour no catch can stop.
+            percentByte = percent ? (dataStream.getBits(8) + 1) : 0; //0xff=100%, 0x00=0.39%
+            fixedAmount = percent ? 0 : dataStream.getFixedPrecision();
+        } catch (const out_of_range&) {
+            //Before the safety rules this escaped to decodeAssetTX, which returned with the
+            //earlier instructions' assets still on the outputs and no asset rule checked: one
+            //valid instruction followed by a stray byte moved a royalty/KYC/signer asset freely.
+            if (!safetyRules) throw;
+            abandonInstructions();
+            break;
+        }
+        uint64_t amount = 0;
+        uint64_t totalAmount = 0;
 
         //there was an error in legacy code that a 0 amount causes the input to get wasted and go to change
         if ((_assetTransactionVersion < 3) && (type != DIGIASSET_ISSUANCE) && (_inputs[0].assets.empty())) {
@@ -343,6 +399,20 @@ void DigiByteTransaction::decodeAssetTransfer(BitIO& dataStream, const vector<As
             if ((index >= inputs.size()) || (inputs[index].empty())) {
                 throw DigiAsset::exceptionInvalidTransfer();
             } //Request from input with no assets
+
+            amount = percent ? (inputs[index][0].getCount() * percentByte / 256) : fixedAmount;
+            //A range sends amount to each of outputs 0..output.  The product could wrap: about
+            //9.2e18 to two outputs cost only the wrapped remainder (~1e7) from the inputs, so
+            //anyone holding a little of an asset could mint nearly 2^64 of it.  No real holding
+            //can be that large, so a product that does not fit is an invalid instruction.
+            //This one applies at every height, not from ASSET_SAFETY_RULES_HEIGHT: it was used on
+            //mainnet before that height (see RANGE_OVERFLOW_REPAIR_HEIGHT), and a wrapped range never
+            //moved real units, so refusing it only removes units that were created from nothing.
+            if (range && (amount != 0) &&
+                ((uint64_t) output + 1 > std::numeric_limits<uint64_t>::max() / amount)) {
+                throw DigiAsset::exceptionInvalidTransfer();
+            }
+            totalAmount = range ? (uint64_t)(output + 1) * amount : amount;
 
             //get
             uint64_t leftToRemoveFromInputs = totalAmount;
@@ -404,18 +474,7 @@ void DigiByteTransaction::decodeAssetTransfer(BitIO& dataStream, const vector<As
                 allowSkip = true;
             }
         } catch (const std::exception& e) {
-            //remove any assets that where already applied
-            for (AssetUTXO& vout: _outputs) {
-                vout.assets.clear();
-            }
-
-            //reset inputs
-            inputs.clear();
-            for (const AssetUTXO& vin: inputAssets) {
-                if (vin.assets.empty()) continue;
-                inputs.emplace_back(vin.assets); //copy the assets
-            }
-
+            abandonInstructions();
             break; //breaks the while (dataStream.getNumberOfBitLeft() > footerBitCount) loop
         }
     }

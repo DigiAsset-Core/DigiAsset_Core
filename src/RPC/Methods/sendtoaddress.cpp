@@ -2,6 +2,7 @@
 // Created by mctrivia on 17/03/24.
 //
 #include "AppMain.h"
+#include "AssetWallet.h"
 #include "DigiByteDomain.h"
 #include "RPC/Response.h"
 #include "RPC/Server.h"
@@ -28,7 +29,7 @@ namespace RPC {
             }
 
             //send modified params to wallet
-            Json::Value result= AppMain::GetInstance()->getDigiByteCore()->sendcommand("sendtoaddress", newParams);
+            Json::Value result= AssetWallet::sendProtectingAssets("sendtoaddress", newParams); //asset coins locked so they can't pay as DGB
 
             //return response
             Response response;

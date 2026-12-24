@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "Database.h"
 #include "DigiAsset.h"
+#include "DigiAssetConstants.h"
 #include "DigiByteCore.h"
 #include "DigiByteTransaction.h"
 #include "KYC.h"
@@ -70,6 +71,7 @@ void ChainAnalyzer::resetConfig() {
     _pruneVoteHistory = true;
     _verifyDatabaseWrite = true;
     _showAllBlockSyncTime = false;
+    _rangeOverflowRepairFrom = static_cast<int>(DigiAssetConstants::RANGE_OVERFLOW_REPAIR_HEIGHT);
 }
 
 /**
@@ -102,6 +104,8 @@ void ChainAnalyzer::loadConfig() {
     setStoreNonAssetUTXO(config.getBool("storenonassetutxo", false));
     _verifyDatabaseWrite = config.getBool("verifydatabasewrite", true);
     _showAllBlockSyncTime = config.getBool("showallblocksynctimes", false);
+    _rangeOverflowRepairFrom = config.getInteger("rangeoverflowrepairfrom",
+                                                 static_cast<int>(DigiAssetConstants::RANGE_OVERFLOW_REPAIR_HEIGHT));
 }
 
 /**
@@ -214,6 +218,9 @@ void ChainAnalyzer::startupFunction() {
     db->clearBlocksAboveHeight(_height);
     log->addMessage("Repair complete");
 
+    //re-read the blocks this node decoded before the range-transfer overflow fix, once
+    phaseRangeOverflowRepair();
+
     //make sure database knows if we want to store non asset utxos
     if (!shouldStoreNonAssetUTXO()) {
         //mark as has been pruned if we aren't keeping and database will not store them
@@ -222,6 +229,65 @@ void ChainAnalyzer::startupFunction() {
 
     //start watching for steps that never finish
     watchdogStart();
+}
+
+/**
+ * Range-transfer overflow repair.  Blocks decoded before the fix in decodeAssetTransfer may hold asset
+ * units a wrapped range transfer created from nothing (see DigiAssetConstants::RANGE_OVERFLOW_REPAIR_HEIGHT).
+ * On the first start after upgrading, a node that has indexed past the repair height rewinds to just below
+ * it, and the normal sync re-reads those blocks with the fix.
+ *
+ * The re-read needs everything a rewind restores: spent UTXOs, and the vote and exchange-rate rows the
+ * transfers were checked against.  If any of those is pruned above the repair height, nothing is rewound
+ * (it would lose data for good); the node says so every start and the operator resyncs.
+ *
+ * The marker is set only after the rewind succeeded, so a failure part way is simply redone on the next
+ * start.  It records the height the repair ran from, so lowering rangeoverflowrepairfrom runs it again.
+ */
+void ChainAnalyzer::phaseRangeOverflowRepair() {
+    Database* db = AppMain::GetInstance()->getDatabase();
+    Log* log = Log::GetInstance();
+
+    if (_rangeOverflowRepairFrom <= 0) return; //rangeoverflowrepairfrom=0 turns the repair off
+    const int from = _rangeOverflowRepairFrom;
+    const int done = db->getRangeOverflowRepairFrom();
+    if ((done > 0) && (done <= from)) return; //already re-read from this height or lower
+
+    //never indexed that far: every block above it will be decoded with the fix anyway
+    if (static_cast<int>(_height) < from) {
+        db->setRangeOverflowRepairFrom(from);
+        return;
+    }
+
+    string pruned;
+    int utxoPrunedTo = db->getBeenPrunedUTXOHistory();
+    int votesPrunedTo = db->getBeenPrunedVoteHistory();
+    int ratesPrunedTo = db->getBeenPrunedExchangeHistory();
+    if ((utxoPrunedTo >= 0) && (utxoPrunedTo >= from)) {
+        pruned = "UTXO history is pruned to " + to_string(utxoPrunedTo);
+    } else if ((votesPrunedTo >= 0) && (votesPrunedTo >= from - 1)) {
+        pruned = "vote history is pruned to " + to_string(votesPrunedTo);
+    } else if ((ratesPrunedTo >= 0) &&
+               (ratesPrunedTo >= from - static_cast<int>(DigiAsset::EXCHANGE_RATE_LENIENCY))) {
+        pruned = "exchange-rate history is pruned to " + to_string(ratesPrunedTo);
+    }
+    if (!pruned.empty()) {
+        log->addMessage("Asset records may include units created by the range-transfer overflow at or above block " +
+                                to_string(from) + ", but " + pruned +
+                                ", so those blocks cannot be re-read here.  Resync from scratch to correct them.  "
+                                "Set rangeoverflowrepairfrom=0 to silence this.",
+                        Log::CRITICAL);
+        return;
+    }
+
+    log->addMessage("Re-reading blocks from " + to_string(from) + " to " + to_string(_height) +
+                            " with the range-transfer overflow fix.  This removes asset units that were never "
+                            "really transferred.",
+                    Log::WARNING);
+    db->clearBlocksAboveHeight(from - 1); //throws on failure, before anything is marked
+    _height = from - 1;
+    _nextHash = AppMain::GetInstance()->getDigiByteCore()->getBlockHash(_height);
+    db->setRangeOverflowRepairFrom(from);
 }
 
 void ChainAnalyzer::mainFunction() {

@@ -11,6 +11,7 @@
 #include "DigiAssetTypes.h"
 #include "DigiByteTransaction.h"
 #include <jsoncpp/json/value.h>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,22 @@ namespace AssetWallet {
      * @return - txid of the broadcast transaction
      */
     std::string fundSignSend(const DigiByteTransaction& tx, std::string* signedHex = nullptr);
+
+    /**
+     * Serializes everything that spends from the wallet: fundSignSend holds it from locking coins
+     * through broadcast, sendProtectingAssets for its whole call.  Hold it too while choosing a
+     * transaction's asset inputs, so two spends cannot pick the same coins.  Recursive, so a
+     * caller holding it can still call those functions.
+     */
+    std::recursive_mutex& spendMutex();
+
+    /**
+     * Runs a DigiByte Core wallet command that picks its own coins(send, sendtoaddress,
+     * sendmany) with every asset-bearing or unconfirmed coin locked, so the wallet pays in plain
+     * DigiByte only.  Without this, Core's coin selection could spend a coin carrying assets as
+     * ordinary DGB, which destroys those assets on every indexer.  Unlocks again whatever happens.
+     */
+    Json::Value sendProtectingAssets(const std::string& method, const Json::Value& params);
 
 } // namespace AssetWallet
 

@@ -3,6 +3,7 @@
 //
 
 #include "AppMain.h"
+#include "AssetWallet.h"
 #include "DigiByteDomain.h"
 #include "RPC/Response.h"
 #include "RPC/Server.h"
@@ -35,7 +36,7 @@ namespace RPC {
             }
 
             //send modified params to wallet
-            Json::Value result=AppMain::GetInstance()->getDigiByteCore()->sendcommand("send", newParams);
+            Json::Value result=AssetWallet::sendProtectingAssets("send", newParams); //asset coins locked so they can't pay as DGB
 
             //return response
             Response response;

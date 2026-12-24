@@ -59,6 +59,13 @@ namespace RPC {
             if (params.size() == 3) {
                 if (!params[2].isInt()) throw DigiByteException(RPC_INVALID_PARAMS, "Invalid params");
                 timeFrame = params[2].asInt();
+                //Each distinct time frame builds and keeps its own stats table by walking the whole
+                //chain history one frame at a time: 0 divided by zero(a crash), and 1 second meant
+                //days of work holding the stats lock and a table that is never removed.  Whole
+                //hours, up to a year.
+                if ((params[2].asInt() < 3600) || (timeFrame % 3600 != 0) || (timeFrame > 31536000)) {
+                    throw DigiByteException(RPC_INVALID_PARAMS, "timeFrame must be a whole number of hours (3600 to 31536000 seconds)");
+                }
             }
 
             //lookup stats

@@ -3538,3 +3538,15 @@ void Database::executePerformanceIndex(int& state) {
     }
     log->addMessage("Finished creating performance index " + index.name);
 }
+
+/**
+ * Height the range-transfer overflow repair last ran from (0 if it never has).  See
+ * ChainAnalyzer::phaseRangeOverflowRepair.
+ */
+int Database::getRangeOverflowRepairFrom() {
+    return getFlagInt("rangeOverflowRepairFrom", 0);
+}
+
+void Database::setRangeOverflowRepairFrom(int height) {
+    setFlagInt("rangeOverflowRepairFrom", height);
+}

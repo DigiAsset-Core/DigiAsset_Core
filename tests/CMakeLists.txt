@@ -52,8 +52,11 @@ set(TESTS
         DatabaseTest.cpp
         ChainAnalyzerTest.cpp
         RPC_MethodListTest.cpp
+        RpcCoreAdminBlockTest.cpp
         CurlHandlerTest.cpp
         PermanentStoragePoolMetaProcessorTest.cpp
+        MalformedChainDataTest.cpp
+        AssetSafetyRulesTest.cpp
         TestHelpers.cpp TestHelpers.h RPCMethods.cpp RPCMethods.h)
 
 #load RPC tests

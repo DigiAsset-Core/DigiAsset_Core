@@ -33,6 +33,8 @@ namespace RPC {
         * @return txid(string) of the broadcast transaction
         */
         extern const Response sendmanyassets(const Json::Value& params) {
+            //one wallet spend at a time, from choosing coins to the broadcast(see AssetWallet::spendMutex)
+            std::lock_guard<std::recursive_mutex> spending(AssetWallet::spendMutex());
             if (params.size() < 1 || params.size() > 2) {
                 throw DigiByteException(RPC_INVALID_PARAMS, "Invalid params");
             }

@@ -79,6 +79,8 @@ namespace RPC {
         *   "estimatedTotal"(strings, DGB) and "sats"(object) with the same in sats
         */
         extern const Response issueasset(const Json::Value& params) {
+            //one wallet spend at a time, from choosing coins to the broadcast(see AssetWallet::spendMutex)
+            std::lock_guard<std::recursive_mutex> spending(AssetWallet::spendMutex());
             if ((params.size() != 1) || !params[0].isObject()) {
                 throw DigiByteException(RPC_INVALID_PARAMS, "Invalid params");
             }

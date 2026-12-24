@@ -7,6 +7,7 @@
 #include "Database.h"
 #include "DigiAssetRules.h"
 #include "DigiByteCore.h"
+#include "Log.h"
 #include "RPC/Server.h" //for the RPC_ error code constants
 #include <algorithm>
 #include <chrono>
@@ -184,52 +185,26 @@ namespace AssetWallet {
         return feeRate * estimatedVSize / 1000;
     }
 
-    string fundSignSend(const DigiByteTransaction& tx, string* signedHex) {
-        AppMain* main = AppMain::GetInstance();
-        DigiByteCore* dgb = main->getDigiByteCore();
-        Database* db = main->getDatabase();
-
-        //build createrawtransaction params.  Outputs use the array form so their order is
-        //preserved exactly(transfer instructions reference outputs by index)
-        Json::Value inputs = Json::arrayValue;
-        for (size_t i = 0; i < tx.getInputCount(); i++) {
-            Json::Value input = Json::objectValue;
-            input["txid"] = tx.getInput(i).txid;
-            input["vout"] = tx.getInput(i).vout;
-            inputs.append(input);
-        }
-        Json::Value outputs = Json::arrayValue;
-        for (size_t i = 0; i < tx.getOutputCount(); i++) {
-            Json::Value output = Json::objectValue;
-            output[tx.getOutput(i).address] = satsToDecimal(tx.getOutput(i).digibyte);
-            outputs.append(output);
-        }
-        Json::Value dataOutput = Json::objectValue;
-        dataOutput["data"] = tx.encodeAssetOpReturn();
-        outputs.append(dataOutput);
-
-        Json::Value createParams = Json::arrayValue;
-        createParams.append(inputs);
-        createParams.append(outputs);
-        string rawHex = dgb->sendcommand("createrawtransaction", createParams).asString();
-
-        //a transaction broadcast moments ago can take a beat to register in the wallet's
-        //unspent view; until then fundrawtransaction can select coins that tx already spent
-        //and the broadcast fails with a mempool conflict.  Retry funding when that happens
-        for (int attempt = 0;; attempt++) {
-
-            //protect all wallet UTXOs that carry assets or are unconfirmed(the local database can't
-            //know about unconfirmed assets yet) so fundrawtransaction can't select them for fees.
-            //listunspent never returns coins that are already locked, so the unlock at the end of
-            //the attempt can only ever release locks placed here - never one the operator set
+    namespace {
+        /**
+         * The wallet coins the wallet's own coin selection must not touch: every coin that carries
+         * assets, and every unconfirmed coin(the local database can't know about unconfirmed
+         * assets yet).  A coin with assets spent as plain DigiByte destroys those assets on every
+         * indexer.  listunspent never returns coins that are already locked, so unlocking this
+         * list afterwards can only ever release locks placed by the caller - never one the
+         * operator set.
+         * @param tx - coins already chosen as this transaction's inputs are left out(nullptr: none)
+         */
+        vector<txout_t> coinsToProtect(DigiByteCore* dgb, Database* db, const DigiByteTransaction* tx,
+                                       bool& lockedUnconfirmed) {
             unsigned int chainHeight = dgb->getBlockCount();
             vector<txout_t> toLock;
-            bool lockedUnconfirmed = false; //true if any coin we locked is still unconfirmed
+            lockedUnconfirmed = false;
             for (const unspenttxout_t& utxo: dgb->listUnspent(0)) {
                 //skip utxos that are already explicit inputs
                 bool isInput = false;
-                for (size_t i = 0; i < tx.getInputCount(); i++) {
-                    if ((tx.getInput(i).txid == utxo.txid) && (tx.getInput(i).vout == utxo.n)) {
+                for (size_t i = 0; (tx != nullptr) && (i < tx->getInputCount()); i++) {
+                    if ((tx->getInput(i).txid == utxo.txid) && (tx->getInput(i).vout == utxo.n)) {
                         isInput = true;
                         break;
                     }
@@ -274,6 +249,86 @@ namespace AssetWallet {
                     if (utxo.confirmations == 0) lockedUnconfirmed = true;
                 }
             }
+            return toLock;
+        }
+    } // namespace
+
+    std::recursive_mutex& spendMutex() {
+        static std::recursive_mutex m;
+        return m;
+    }
+
+    Json::Value sendProtectingAssets(const std::string& method, const Json::Value& params) {
+        AppMain* main = AppMain::GetInstance();
+        DigiByteCore* dgb = main->getDigiByteCore();
+        std::lock_guard<std::recursive_mutex> spending(spendMutex());
+        bool lockedUnconfirmed;
+        vector<txout_t> toLock = coinsToProtect(dgb, main->getDatabase(), nullptr, lockedUnconfirmed);
+        if (!toLock.empty()) dgb->lockunspent(false, toLock);
+        Json::Value result;
+        try {
+            result = dgb->sendcommand(method, params);
+        } catch (...) {
+            if (!toLock.empty()) dgb->lockunspent(true, toLock);
+            throw;
+        }
+        //The send has gone through: report it as sent even if the unlock fails, or the caller is
+        //told it failed and may send again.  A coin left locked is safe and freed by restarting Core.
+        if (!toLock.empty()) {
+            try {
+                dgb->lockunspent(true, toLock);
+            } catch (const std::exception& e) {
+                Log::GetInstance()->addMessage(method + " was sent, but unlocking the asset coins afterwards failed (" +
+                                                       e.what() + "); restart DigiByte Core to release them",
+                                               Log::WARNING);
+            }
+        }
+        return result;
+    }
+
+    string fundSignSend(const DigiByteTransaction& tx, string* signedHex) {
+        AppMain* main = AppMain::GetInstance();
+        DigiByteCore* dgb = main->getDigiByteCore();
+        Database* db = main->getDatabase();
+
+        //Held until the broadcast.  Funding locks the asset coins, funds, then unlocks; without
+        //this a second spend running at the same time(the RPC server has 8 threads) saw those
+        //coins as locked, so did not lock them itself, and once the first unlocked its
+        //fundrawtransaction could pick one to pay the fee - destroying the assets on it
+        std::lock_guard<std::recursive_mutex> spending(spendMutex());
+
+        //build createrawtransaction params.  Outputs use the array form so their order is
+        //preserved exactly(transfer instructions reference outputs by index)
+        Json::Value inputs = Json::arrayValue;
+        for (size_t i = 0; i < tx.getInputCount(); i++) {
+            Json::Value input = Json::objectValue;
+            input["txid"] = tx.getInput(i).txid;
+            input["vout"] = tx.getInput(i).vout;
+            inputs.append(input);
+        }
+        Json::Value outputs = Json::arrayValue;
+        for (size_t i = 0; i < tx.getOutputCount(); i++) {
+            Json::Value output = Json::objectValue;
+            output[tx.getOutput(i).address] = satsToDecimal(tx.getOutput(i).digibyte);
+            outputs.append(output);
+        }
+        Json::Value dataOutput = Json::objectValue;
+        dataOutput["data"] = tx.encodeAssetOpReturn();
+        outputs.append(dataOutput);
+
+        Json::Value createParams = Json::arrayValue;
+        createParams.append(inputs);
+        createParams.append(outputs);
+        string rawHex = dgb->sendcommand("createrawtransaction", createParams).asString();
+
+        //a transaction broadcast moments ago can take a beat to register in the wallet's
+        //unspent view; until then fundrawtransaction can select coins that tx already spent
+        //and the broadcast fails with a mempool conflict.  Retry funding when that happens
+        for (int attempt = 0;; attempt++) {
+
+            //lock everything that must not pay the fee so fundrawtransaction can't select it
+            bool lockedUnconfirmed; //true if any coin we locked is still unconfirmed
+            vector<txout_t> toLock = coinsToProtect(dgb, db, &tx, lockedUnconfirmed);
 
             string fundedHex;
             if (!toLock.empty()) dgb->lockunspent(false, toLock);
