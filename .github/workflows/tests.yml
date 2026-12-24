@@ -1,0 +1,35 @@
+name: Unit tests
+
+on:
+  push:
+    branches: [ master, development ]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:      # release.yml will not publish unless this passes
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsqlite3-dev libssl-dev \
+            libcurl4-openssl-dev libjsoncpp-dev libboost-dev
+
+      - name: Build libjson-rpc-cpp
+        run: bash packaging/build-libjson-rpc-cpp.sh
+
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
+            -DBUILD_CLI=OFF -DBUILD_WEB=OFF -DBUILD_QT=OFF
+          cmake --build build -j$(nproc) --target Google_Tests_run
+
+      - name: Run
+        working-directory: bin
+        run: ./Google_Tests_run
