@@ -40,7 +40,9 @@ jobs:
             DigiAsset.getStrCount:PermanentStoragePool.mctrivia_allAddressesRecognized"
         run: |
           set -euo pipefail
-          touch config.cfg   # some tests only need it to exist
+          # Not subscribed: a subscribed pool asks the wallet for a payout address and then
+          # announces itself to the live pool server, which CI must not do.
+          printf 'psp0subscribe=0\npsp1subscribe=0\n' > config.cfg
           {
             echo "### Not run here (need a live node)"
             ./Google_Tests_run --gtest_list_tests --gtest_filter="$NEEDS_NODE" | sed 's/^/    /'
