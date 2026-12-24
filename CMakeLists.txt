@@ -30,6 +30,8 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For shared librar
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For static libraries
 
 
+include(cmake/JsoncppHeaders.cmake)
+
 # Add source directory
 include_directories(src)
 ADD_SUBDIRECTORY(src)

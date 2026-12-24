@@ -187,27 +187,41 @@ jobs:
           modules: 'qtcharts'
           cache: true
 
+      # vcpkg.json pins the vcpkg commit (builtin-baseline), so the versions shipped here are
+      # the ones anybody following the readme gets.
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $commit = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          git clone --quiet https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP\vcpkg"
+          git -C "$env:RUNNER_TEMP\vcpkg" checkout --quiet $commit
+          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
+          "VCPKG_ROOT=$env:RUNNER_TEMP\vcpkg" >> $env:GITHUB_ENV
+          "VCPKG_BINARY_SOURCES=clear;files,$env:RUNNER_TEMP\vcpkg-cache,readwrite" >> $env:GITHUB_ENV
+
+      - name: Cache built dependencies
+        uses: actions/cache@v4
         with:
-          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
-          vcpkgGitCommitId: '2024.11.16'
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-x64-windows-${{ hashFiles('vcpkg.json', 'packaging/vcpkg-ports/**') }}
+          restore-keys: vcpkg-x64-windows-
 
       - name: Build
-        uses: lukka/run-cmake@v10
-        with:
-          cmakeListsTxtPath: '${{ github.workspace }}/CMakeLists.txt'
-          configurePreset: ''
-          buildPreset: ''
-          cmakeAppendedArgs: >-
-            -DCMAKE_BUILD_TYPE=Release
-            -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
-            -DVCPKG_TARGET_TRIPLET=x64-windows
-            -DBUILD_TEST=OFF
-            -DBUILD_CLI=OFF
-            -DBUILD_WEB=OFF
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -B build -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DBUILD_TEST=OFF `
+            -DBUILD_CLI=OFF `
+            -DBUILD_WEB=OFF `
             -DBUILD_QT=ON
-          buildDirectory: '${{ github.workspace }}/build'
+          cmake --build build --config Release --parallel
 
       # CMAKE_RUNTIME_OUTPUT_DIRECTORY points at bin/ but MSVC is multi-config and adds its
       # own Release/ level, so the executables are located rather than assumed.  vcpkg copies
