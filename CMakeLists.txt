@@ -30,9 +30,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For shared librar
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For static libraries
 
 
-# Packages found in one directory are linked from others (tests use what src finds)
-set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
-include(cmake/JsoncppHeaders.cmake)
+include(cmake/Dependencies.cmake)
 
 # Add source directory
 include_directories(src)

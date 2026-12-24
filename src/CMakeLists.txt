@@ -147,64 +147,7 @@ set(SOURCE_FILES
 
 add_executable(digiasset_core main.cpp ${SOURCE_FILES} ${HEADER_FILES} ${RPC_METHODS_FILES})
 
-# --- Dependency linking (cross-platform) ---
-# Used by both the daemon and digiasset_core_lib, so that each gets the include paths too.
-add_library(digiasset_core_deps INTERFACE)
-
-# CURL
-find_package(CURL REQUIRED)
-target_link_libraries(digiasset_core_deps INTERFACE CURL::libcurl)
-
-# SQLite3
-find_package(SQLite3 QUIET)
-if(TARGET SQLite::SQLite3)
-    target_link_libraries(digiasset_core_deps INTERFACE SQLite::SQLite3)
-else()
-    target_link_libraries(digiasset_core_deps INTERFACE sqlite3)
-endif()
-
-# OpenSSL + Threads
-find_package(OpenSSL REQUIRED)
-find_package(Threads REQUIRED)
-target_link_libraries(digiasset_core_deps INTERFACE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
-
-# JsonCpp: try vcpkg/cmake config first, then pkg-config (Linux/macOS), then custom Find module
-find_package(jsoncpp CONFIG QUIET)
-if(TARGET jsoncpp_lib)
-    target_link_libraries(digiasset_core_deps INTERFACE jsoncpp_lib)
-elseif(TARGET jsoncpp_object)
-    target_link_libraries(digiasset_core_deps INTERFACE jsoncpp_object)
-else()
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(JSONCPP jsoncpp)
-    endif()
-    if(JSONCPP_FOUND)
-        target_include_directories(digiasset_core_deps INTERFACE ${JSONCPP_INCLUDE_DIRS})
-        target_link_libraries(digiasset_core_deps INTERFACE ${JSONCPP_LIBRARIES})
-    else()
-        find_package(JSONCPP REQUIRED)  # custom cmake/FindJSONCPP.cmake
-        target_include_directories(digiasset_core_deps INTERFACE ${JSONCPP_INCLUDE_DIRS})
-        target_link_libraries(digiasset_core_deps INTERFACE ${JSONCPP_LIBRARIES})
-    endif()
-endif()
-
-# libjson-rpc-cpp: try vcpkg/cmake config first, then custom Find module
-find_package(libjson-rpc-cpp CONFIG QUIET)
-if(TARGET libjson-rpc-cpp::jsonrpccpp-common)
-    target_link_libraries(digiasset_core_deps INTERFACE libjson-rpc-cpp::jsonrpccpp-common libjson-rpc-cpp::jsonrpccpp-client)
-elseif(TARGET libjson-rpc-cpp::jsonrpcclient)
-    # upstream's own target names, e.g. Homebrew
-    target_link_libraries(digiasset_core_deps INTERFACE libjson-rpc-cpp::jsonrpccommon libjson-rpc-cpp::jsonrpcclient)
-else()
-    target_link_libraries(digiasset_core_deps INTERFACE jsonrpccpp-common jsonrpccpp-client)
-endif()
-
-# Windows: Boost.ASIO requires Winsock2 and crypto libraries
-if(WIN32)
-    target_link_libraries(digiasset_core_deps INTERFACE ws2_32 mswsock bcrypt)
-endif()
-
+# see cmake/Dependencies.cmake
 target_link_libraries(digiasset_core PRIVATE digiasset_core_deps)
 
 install(TARGETS digiasset_core DESTINATION bin)
