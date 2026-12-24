@@ -46,6 +46,11 @@ if(WIN32)
     target_link_libraries(digiasset_rpc_deps INTERFACE ws2_32)
 endif()
 
+# gcc and clang accept designated initializers in every standard, MSVC only from C++20
+if(MSVC)
+    target_compile_features(digiasset_rpc_deps INTERFACE cxx_std_20)
+endif()
+
 add_library(digiasset_core_deps INTERFACE)
 target_link_libraries(digiasset_core_deps INTERFACE digiasset_rpc_deps)
 

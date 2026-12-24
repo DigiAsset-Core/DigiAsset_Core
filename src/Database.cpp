@@ -1299,7 +1299,7 @@ DigiByteCore::WalletVersion Database::getCompatibleWalletVersion() {
  * @param height
  * @param hash
  */
-void Database::insertBlock(uint height, const std::string& hash, unsigned int time, unsigned char algo, double difficulty) {
+void Database::insertBlock(unsigned int height, const std::string& hash, unsigned int time, unsigned char algo, double difficulty) {
     LockedStatement insertBlock{_stmtInsertBlock};
     insertBlock.bindInt(1, height);
     Blob hashBlob = Blob(hash);
@@ -1321,7 +1321,7 @@ void Database::insertBlock(uint height, const std::string& hash, unsigned int ti
  * @param height
  * @param hash
  */
-std::string Database::getBlockHash(uint height) {
+std::string Database::getBlockHash(unsigned int height) {
     LockedStatement getBlockHash{_stmtGetBlockHash};
     getBlockHash.bindInt(1, height);
     int rc = getBlockHash.executeStep();
@@ -1337,7 +1337,7 @@ std::string Database::getBlockHash(uint height) {
  * Possible Errors:
  *  exceptionFailedSelect
  */
-uint Database::getBlockHeight() {
+unsigned int Database::getBlockHeight() {
     LockedStatement getBlockHeight{_stmtGetBlockHeight};
     int rc = getBlockHeight.executeStep();
     if (rc != SQLITE_ROW) { //there should always be one
@@ -1375,7 +1375,7 @@ bool Database::isHeightIndexed(unsigned int height) {
  * Possible Errors:
  *  exceptionFailedDelete
  */
-void Database::clearBlocksAboveHeight(uint height) {
+void Database::clearBlocksAboveHeight(unsigned int height) {
     int rc;
     char* zErrMsg = nullptr;
     string lineEnd = to_string(height) + ";";

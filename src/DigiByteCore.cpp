@@ -14,6 +14,10 @@
 #include <cmath>
 #include <jsonrpccpp/client.h>
 #include <jsonrpccpp/client/connectors/httpclient.h>
+
+#ifdef GetMessage
+#undef GetMessage   //windows.h makes this a macro, JsonRpcException has a method with this name
+#endif
 #include <stdexcept>
 #include <string>
 
@@ -78,7 +82,7 @@ void DigiByteCore::setFileName(const std::string& fileName, bool useAssetPort) {
  * @param port
  */
 void DigiByteCore::setConfig(const std::string& username, const std::string& password, const std::string& address,
-                             uint port) {
+                             unsigned int port) {
     //save changes
     Config config = Config(_configFileName);
     config.setString("rpcuser", username);
@@ -272,8 +276,8 @@ auto DigiByteCore::errorCheckAPI(fn_t fn) -> decltype(fn()) {
  * Gets number of blocks core has synced
  * Possible Errors: See errorCheckAPI
  */
-uint DigiByteCore::getBlockCount() {
-    return (uint) errorCheckAPI([&] {
+unsigned int DigiByteCore::getBlockCount() {
+    return (unsigned int) errorCheckAPI([&] {
         return getblockcount();
     });
 }
@@ -282,7 +286,7 @@ uint DigiByteCore::getBlockCount() {
  * Gets the block hash for any block height
  * Possible Errors: See errorCheckAPI
  */
-std::string DigiByteCore::getBlockHash(uint height) {
+std::string DigiByteCore::getBlockHash(unsigned int height) {
     return errorCheckAPI([&] {
         return getblockhash((int) height);
     });
@@ -999,9 +1003,9 @@ vector<vector<addressgrouping_t>> DigiByteCore::listaddressgroupings() {
             Value val2 = (*it2);
             addressgrouping_t tmp2;
 
-            tmp2.address = val2.operator[]((uint) 0).asString();
-            tmp2.balance = val2.operator[]((uint) 1).asDouble();
-            tmp2.account = (val2.isValidIndex(2) ? val2.operator[]((uint) 2).asString() : "");
+            tmp2.address = val2.operator[]((unsigned int) 0).asString();
+            tmp2.balance = val2.operator[]((unsigned int) 1).asDouble();
+            tmp2.account = (val2.isValidIndex(2) ? val2.operator[]((unsigned int) 2).asString() : "");
             tmp1.push_back(tmp2);
         }
 
