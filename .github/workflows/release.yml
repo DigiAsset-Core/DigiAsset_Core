@@ -270,6 +270,18 @@ jobs:
 
           & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations dist\gui\digiasset_core-qt.exe
 
+          # The Visual C++ runtime is on every build machine but not on every user's, so ship it.
+          # The run below cannot notice it missing, hence the explicit check.
+          $vs  = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "Visual C++ runtime not found" }
+          foreach ($dir in 'dist\daemon', 'dist\gui') {
+            Copy-Item "$($crt.FullName)\*.dll" $dir
+            foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+              if (-not (Test-Path "$dir\$dll")) { throw "$dll missing from $dir" }
+            }
+          }
+
           # prove the daemon starts using only the DLLs sitting beside it
           & dist\daemon\digiasset_core.exe --help
           if ($LASTEXITCODE -ne 0) { throw "bundled daemon failed to run (exit $LASTEXITCODE)" }
