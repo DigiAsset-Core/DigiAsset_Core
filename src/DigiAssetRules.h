@@ -111,7 +111,7 @@ public:
     void encode(BitIO& stream, unsigned int firstRuleOutput) const;
 
     //comparators
-    bool operator==(const DigiAssetRules& b); //needed for testing class
+    bool operator==(const DigiAssetRules& b) const; //needed for testing class
 
 
     Json::Value toJSON();

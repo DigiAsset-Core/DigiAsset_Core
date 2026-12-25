@@ -63,4 +63,8 @@ endforeach()
 # 'Google_Tests_run' is the target name
 # 'test1.cpp tests2.cpp' are source files with tests
 add_executable(Google_Tests_run ${TESTS})   #digibyteapi
+if(MSVC)
+    #the string tests hold UTF-8, which MSVC otherwise reads in the system code page
+    target_compile_options(Google_Tests_run PRIVATE /utf-8 /Zc:char8_t-)
+endif()
 target_link_libraries(Google_Tests_run digiasset_core_lib gtest gtest_main)
