@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <thread>
 
 using namespace std;
@@ -130,16 +131,35 @@ namespace AssetWallet {
         return selected;
     }
 
+    namespace {
+        const uint64_t MAX_ASSET_COUNT = 18014398509481983ULL; //2^54-1, the most an issuance can create
+
+        ///Decimal string of a JSON number, to the 15 significant digits a double can be trusted for.
+        ///to_string() stops at 6 decimals but assets can have 7, so 0.0000015 became 0.000002
+        string doubleToDecimal(double value) {
+            if (!(value < static_cast<double>(MAX_ASSET_COUNT))) throw out_of_range("Amount too large");
+            if (value <= 0) throw out_of_range("Amount must be positive");
+            int precision = 15;
+            for (double rest = value; (rest >= 1) && (precision > 0); rest /= 10) precision--;
+            char buffer[40];
+            snprintf(buffer, sizeof(buffer), "%.*f", precision, value);
+            return buffer;
+        }
+    } // namespace
+
     uint64_t parseAssetAmount(const Json::Value& amount, uint8_t decimals) {
         const uint64_t multiplier = BitIO::pow10(decimals);
+        const uint64_t maxWhole = MAX_ASSET_COUNT / multiplier; //checked before multiplying, which could wrap
 
         if (amount.isIntegral()) {
             if (amount.asInt64() <= 0) throw out_of_range("Amount must be positive");
-            return static_cast<uint64_t>(amount.asInt64()) * multiplier;
+            uint64_t units = static_cast<uint64_t>(amount.asInt64());
+            if (units > maxWhole) throw out_of_range("Amount too large");
+            return units * multiplier;
         }
 
         //parse doubles and strings as a decimal string to avoid floating point surprises
-        string str = amount.isDouble() ? to_string(amount.asDouble()) : amount.asString();
+        string str = amount.isDouble() ? doubleToDecimal(amount.asDouble()) : amount.asString();
         if (str.empty()) throw out_of_range("Invalid amount");
 
         size_t decimalPos = str.find('.');
@@ -158,8 +178,13 @@ namespace AssetWallet {
         }
 
         uint64_t result = frac.empty() ? 0 : stoull(frac);
-        if (!whole.empty()) result += stoull(whole) * multiplier;
+        if (!whole.empty()) {
+            uint64_t units = stoull(whole);
+            if (units > maxWhole) throw out_of_range("Amount too large");
+            result += units * multiplier;
+        }
         if (result == 0) throw out_of_range("Amount must be positive");
+        if (result > MAX_ASSET_COUNT) throw out_of_range("Amount too large");
         return result;
     }
 

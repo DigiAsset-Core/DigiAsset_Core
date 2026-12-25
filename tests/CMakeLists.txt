@@ -52,6 +52,7 @@ set(TESTS
         PermanentStoragePoolMetaProcessorTest.cpp
         MalformedChainDataTest.cpp
         AssetSafetyRulesTest.cpp
+        AssetWalletAmountTest.cpp
         TestHelpers.cpp TestHelpers.h RPCMethods.cpp RPCMethods.h)
 
 #load RPC tests
