@@ -53,6 +53,7 @@ set(TESTS
         MalformedChainDataTest.cpp
         AssetSafetyRulesTest.cpp
         AssetWalletAmountTest.cpp
+        RangeOverflowReplayTest.cpp
         TestHelpers.cpp TestHelpers.h RPCMethods.cpp RPCMethods.h)
 
 #load RPC tests

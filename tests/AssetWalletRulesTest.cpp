@@ -15,6 +15,7 @@
 #include "DigiAsset.h"
 #include "DigiAssetRules.h"
 #include "DigiByteCore_Exception.h"
+#include "FakeDigiByteCore.h"
 #include "gtest/gtest.h"
 
 using namespace std;
@@ -182,4 +183,46 @@ TEST_F(AssetWalletRulesDb, transferWithRoyaltyOutputPassesTheRules) {
     royaltyPayment.digibyte = 1000000000; //comfortably over any rate derived minimum
 
     EXPECT_NO_THROW(asset.checkRulesPass({input}, {toRecipient, change, royaltyPayment}, 24106276, 1756252800));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Approval rule: an approver signs by spending a coin of their own, usually plain DGB.  A node with
+// storenonassetutxo=0 has no record of that coin and has to ask DigiByte Core whose it was - counted
+// as nobody's, the transfer fails and its assets are destroyed on that node only.
+// ─────────────────────────────────────────────────────────────────────────────
+
+TEST_F(AssetWalletRulesDb, approverSpendingPlainDgbIsCounted) {
+    const string approver = "dgb1qapprover";
+    const string approverTxid(64, 'b');
+
+    FakeDigiByteCore fake("_approverCore.cfg");
+    Json::Value funding = FakeDigiByteCore::transaction(approverTxid);
+    FakeDigiByteCore::addOutput(funding, "dgb1qsomeoneelse", 1.0);
+    FakeDigiByteCore::addOutput(funding, approver, 0.001);
+    fake.addTransaction(funding);
+    unique_ptr<DigiByteCore> core = fake.connect();
+    AppMain::GetInstance()->reset();
+    AppMain::GetInstance()->setDatabase(db);
+    AppMain::GetInstance()->setDigiByteCore(core.get());
+    db->setBeenPrunedNonAssetUTXOHistory(true);
+
+    DigiAssetRules rules;
+    rules.setRequireSigners(1, {{.address = approver, .weight = 1}});
+    DigiAsset asset = assetWithRules(rules);
+    AssetUTXO holder;
+    holder.address = "dgb1qholder";
+    holder.digibyte = 100000;
+    holder.assets.push_back(asset);
+    AssetUTXO recipient;
+    recipient.address = "dgb1qrecipient";
+    recipient.digibyte = 1000;
+    recipient.assets.push_back(asset);
+
+    AssetUTXO approval = db->getAssetUTXO(approverTxid, 1, CHAIN_HEIGHT);
+    EXPECT_EQ(approval.address, approver);
+    EXPECT_TRUE(approval.assets.empty());
+    EXPECT_NO_THROW(asset.checkRulesPass({holder, approval}, {recipient}, CHAIN_HEIGHT, NOW_SECONDS));
+    EXPECT_THROW(asset.checkRulesPass({holder}, {recipient}, CHAIN_HEIGHT, NOW_SECONDS), DigiAsset::exceptionRuleFailed);
+
+    AppMain::GetInstance()->reset();
 }

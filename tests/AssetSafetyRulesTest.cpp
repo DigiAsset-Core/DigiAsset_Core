@@ -2,10 +2,14 @@
 // Each case is run just below the height (where decoding must stay exactly as it always was,
 // so already indexed history cannot change) and at the height (where the hole is closed).
 
+#include "AppMain.h"
+#include "Database.h"
 #include "DigiAsset.h"
 #include "DigiAssetConstants.h"
 #include "DigiByteTransaction.h"
 #include "gtest/gtest.h"
+#include <cstdio>
+#include <limits>
 
 using namespace std;
 
@@ -135,4 +139,98 @@ TEST(AssetSafetyRules, CompleteTransferUnchangedFromTheHeight) {
     h.decode(instruction(false, 0, 30));
     EXPECT_EQ(countOn(h.outputs()[0]), 30u);
     EXPECT_EQ(countOn(h.outputs()[1]), 70u);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Royalty arithmetic
+///////////////////////////////////////////////////////////////////////////////
+
+//Prices come out of the database, so these need one.
+class AssetSafetyRoyalty : public ::testing::Test {
+protected:
+    const string DB_PATH = "../tests/testFiles/_asset_safety_test.db";
+    const string ARTIST = "dgb1qartist";
+    const ExchangeRate CURRENCY{"dgb1qrates", 3, "TEST"};
+    Database* db = nullptr;
+
+    void removeDatabase() {
+        for (const char* end: {"", "-wal", "-shm"}) remove((DB_PATH + end).c_str());
+    }
+    void SetUp() override {
+        removeDatabase();
+        db = new Database(DB_PATH);
+        AppMain::GetInstance()->reset();
+        AppMain::GetInstance()->setDatabase(db);
+    }
+    void TearDown() override {
+        AppMain::GetInstance()->reset();
+        delete db;
+        removeDatabase();
+    }
+
+    //one unit to each recipient plus change, paying the artist the given sats
+    bool passes(uint64_t royalty, const ExchangeRate& currency, size_t recipients, uint64_t paid, unsigned int height) {
+        DigiAssetRules rules;
+        rules.setRoyalties({Royalty{ARTIST, royalty}}, currency);
+        DigiAsset asset(42, "La9T71BHHeX8fSAnmqnSUkREY3ekJPGiGnhjTW", "", KYC(), rules, 1, 1, recipients + 1);
+        AssetUTXO in;
+        in.address = "dgb1qsender";
+        in.assets = {asset};
+        DigiAsset one = asset;
+        one.setCount(1);
+        vector<AssetUTXO> outputs;
+        for (size_t i = 0; i <= recipients; i++) {
+            AssetUTXO out;
+            out.address = (i == recipients) ? "dgb1qsender" : "dgb1qout" + to_string(i);
+            out.assets = {one};
+            outputs.push_back(out);
+        }
+        AssetUTXO payment;
+        payment.address = ARTIST;
+        payment.digibyte = paid;
+        outputs.push_back(payment);
+        try {
+            asset.checkRulesPass({in}, outputs, height, 1756252800);
+            return true;
+        } catch (const DigiAsset::exceptionRuleFailed&) {
+            return false;
+        }
+    }
+};
+
+//100 DGB to each of 19 recipients is 1,900 DGB, but the product wrapped and asked for 55.3
+TEST_F(AssetSafetyRoyalty, ManyRecipientsCannotWrapTheRoyaltyDown) {
+    const uint64_t royalty = 10000000000ULL;
+    const uint64_t wrapped = static_cast<uint64_t>(19) * royalty * 100000000ULL / 100000000ULL;
+    ASSERT_EQ(wrapped, 5532559262u);
+    EXPECT_TRUE(passes(royalty, {}, 19, wrapped, BEFORE)); //indexed history must not change
+    EXPECT_FALSE(passes(royalty, {}, 19, wrapped, FROM));
+}
+
+TEST_F(AssetSafetyRoyalty, OrdinaryRoyaltyIsUnchanged) {
+    for (unsigned int height: {BEFORE, FROM}) {
+        SCOPED_TRACE(height);
+        EXPECT_TRUE(passes(10000000000ULL, {}, 3, 30000000000ULL, height));
+        EXPECT_TRUE(passes(10000000000ULL, {}, 3, 30000000000ULL - 1, height)); //rounding allowance
+        EXPECT_FALSE(passes(10000000000ULL, {}, 3, 30000000000ULL - 2, height));
+    }
+}
+
+//a price that rounds to 0 wrapped the rounding allowance to 2^64-1, so every transfer destroyed the asset
+TEST_F(AssetSafetyRoyalty, PriceOfZeroCanBePaid) {
+    db->addExchangeRate(CURRENCY.address, CURRENCY.index, BEFORE - 1, 0.4);
+    EXPECT_FALSE(passes(1000, CURRENCY, 1, 1000000, BEFORE));
+    EXPECT_TRUE(passes(1000, CURRENCY, 1, 1000000, FROM));
+}
+
+//published rates are raw doubles from the chain
+TEST_F(AssetSafetyRoyalty, UnusablePriceIsRefused) {
+    const ExchangeRate negative{CURRENCY.address, 4, "TEST"};
+    const ExchangeRate huge{CURRENCY.address, 5, "TEST"};
+    db->addExchangeRate(negative.address, negative.index, FROM - 1, -5.0);
+    db->addExchangeRate(huge.address, huge.index, FROM - 1, 1e30);
+    //pay more than any figure the conversion could come out as, so only the refusal can fail them
+    const uint64_t plenty = std::numeric_limits<int64_t>::max();
+    EXPECT_FALSE(passes(1001, negative, 1, plenty, FROM));
+    EXPECT_FALSE(passes(1001, huge, 1, plenty, FROM));
 }
