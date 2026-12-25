@@ -310,7 +310,7 @@ private:
 
     //ipfs ram db values
     std::vector<std::pair<std::string, uint64_t>> _ipfsCurrentlyPaused;
-    static std::map<std::string, IPFSCallbackFunction> _ipfsCallbacks;
+    static std::map<std::string, IPFSCallbackFunction>& ipfsCallbacks();
 
     //DigiBYte Domain ram values
     std::vector<std::string> _masterDomainAssetId = {};

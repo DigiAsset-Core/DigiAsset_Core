@@ -36,10 +36,15 @@ namespace {
 /**
  * Defines default IPFS callbacks
  */
-std::map<std::string, IPFSCallbackFunction> Database::_ipfsCallbacks = {
-        {"",
-         [](const std::string&, const std::string&, const std::string&, bool) {}} //generic do nothing callback
-};
+std::map<std::string, IPFSCallbackFunction>& Database::ipfsCallbacks() {
+    //made on first use: DigiByteDomain registers its callback while the program is still loading, and
+    //a plain static could be constructed after that, depending on the order the linker chose
+    static std::map<std::string, IPFSCallbackFunction> callbacks = {
+            {"",
+             [](const std::string&, const std::string&, const std::string&, bool) {}} //generic do nothing callback
+    };
+    return callbacks;
+}
 
 /*
 ██████╗ ██╗   ██╗██╗██╗     ██████╗     ████████╗ █████╗ ██████╗ ██╗     ███████╗███████╗
@@ -628,10 +633,10 @@ void Database::initializeClassValues() {
 
     //remove non-permanent IPFS callbacks and pauses from ram
     _ipfsCurrentlyPaused.clear();
-    auto it = _ipfsCallbacks.begin();
-    while (it != _ipfsCallbacks.end()) {
+    auto it = ipfsCallbacks().begin();
+    while (it != ipfsCallbacks().end()) {
         if (it->first[0] == '_') {
-            it = _ipfsCallbacks.erase(it);
+            it = ipfsCallbacks().erase(it);
         } else {
             ++it;
         }
@@ -2323,13 +2328,13 @@ void Database::registerIPFSCallback(const string& callbackSymbol, const IPFSCall
     }
 
     //register callback
-    _ipfsCallbacks[callbackSymbol] = callback;
+    ipfsCallbacks()[callbackSymbol] = callback;
 }
 
 
 IPFSCallbackFunction& Database::getIPFSCallback(const string& callbackSymbol) {
-    auto it = _ipfsCallbacks.find(callbackSymbol);
-    if (it == _ipfsCallbacks.end()) throw std::out_of_range("Non existent callback");
+    auto it = ipfsCallbacks().find(callbackSymbol);
+    if (it == ipfsCallbacks().end()) throw std::out_of_range("Non existent callback");
     return it->second;
 }
 
@@ -2431,7 +2436,7 @@ void Database::getNextIPFSJob(unsigned int& jobIndex, string& cid, string& sync,
     if (callbackSymbol == "_") {
         callbackSymbol += to_string(jobIndex);
     }
-    callback = _ipfsCallbacks[callbackSymbol]; //get callback(note there is a default callback if empty)
+    callback = ipfsCallbacks()[callbackSymbol]; //get callback(note there is a default callback if empty)
 
 
     //lock the sync if not pin or non synchronized
@@ -2507,7 +2512,7 @@ void Database::removeIPFSJob(unsigned int jobIndex, const string& sync) {
 
     //remove callback from ram if temp callback
     if (sync == "_") {
-        _ipfsCallbacks.erase("_" + to_string(jobIndex));
+        ipfsCallbacks().erase("_" + to_string(jobIndex));
     }
 }
 
@@ -2576,7 +2581,7 @@ promise<string> Database::addIPFSJobPromise(const string& cid, const string& syn
     unsigned int jobIndex = addIPFSJob(cid, sync, "", maxTime, "_");
 
     //register callback function
-    _ipfsCallbacks["_" + to_string(jobIndex)] = [&](const string& cid, const string& extra, const string& content,
+    ipfsCallbacks()["_" + to_string(jobIndex)] = [&](const string& cid, const string& extra, const string& content,
                                                     bool failed) {
         if (failed) {
             result.set_exception(std::make_exception_ptr(IPFS::exceptionTimeout()));
