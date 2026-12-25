@@ -13,6 +13,7 @@ if(MSVC)
     set(CMAKE_CXX_FLAGS "/W4 /EHsc")
     add_definitions(-D_WIN32_WINNT=0x0601)   # Windows 7+
     add_definitions(-DNOMINMAX)              # Prevent Windows.h min/max macros colliding with std::min/max
+    add_definitions(-DNOGDI)                 # wingdi.h defines ERROR, which Log::LogLevel uses
     add_definitions(-DWIN32_LEAN_AND_MEAN)   # Trim unused Windows headers
 else()
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -Wall")
@@ -29,6 +30,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For executables
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For shared libraries
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)  # For static libraries
 
+
+include(cmake/Dependencies.cmake)
 
 # Add source directory
 include_directories(src)

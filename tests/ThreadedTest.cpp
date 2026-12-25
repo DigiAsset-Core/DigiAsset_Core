@@ -160,10 +160,18 @@ protected:
     }
 };
 
+//The first throw in a process can take over 100ms on Windows, so wait for the result, not a fixed time
+static void waitForSecondPass(const atomic<int>& count) {
+    auto giveUp = chrono::steady_clock::now() + chrono::seconds(10);
+    while ((count.load() < 2) && (chrono::steady_clock::now() < giveUp)) {
+        this_thread::sleep_for(chrono::milliseconds(5));
+    }
+}
+
 TEST(Threaded, mainFunctionThatThrows_keepsTheLoopAlive) {
     ThrowingThread t;
     t.start();
-    this_thread::sleep_for(chrono::milliseconds(100));
+    waitForSecondPass(t.mainCount);
     t.stop();
 
     EXPECT_GT(t.mainCount.load(), 1) << "one failed pass must not stop the thread from trying again";
@@ -172,7 +180,7 @@ TEST(Threaded, mainFunctionThatThrows_keepsTheLoopAlive) {
 TEST(Threaded, mainFunctionThatThrowsNonStandardType_keepsTheLoopAlive) {
     ThrowingNonStandardThread t;
     t.start();
-    this_thread::sleep_for(chrono::milliseconds(100));
+    waitForSecondPass(t.mainCount);
     t.stop();
 
     EXPECT_GT(t.mainCount.load(), 1) << "a non std::exception throw must be caught too, or the daemon terminates";

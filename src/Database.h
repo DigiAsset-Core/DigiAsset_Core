@@ -310,7 +310,7 @@ private:
 
     //ipfs ram db values
     std::vector<std::pair<std::string, uint64_t>> _ipfsCurrentlyPaused;
-    static std::map<std::string, IPFSCallbackFunction> _ipfsCallbacks;
+    static std::map<std::string, IPFSCallbackFunction>& ipfsCallbacks();
 
     //DigiBYte Domain ram values
     std::vector<std::string> _masterDomainAssetId = {};
@@ -406,11 +406,11 @@ public:
     unsigned int getAssetHeightCreated(const std::string& assetId, unsigned int backupHeight, uint64_t& assetIndex);
 
     //block table
-    void insertBlock(uint height, const std::string& hash, unsigned int time, unsigned char algo, double difficulty);
-    std::string getBlockHash(uint height);
-    uint getBlockHeight();
+    void insertBlock(unsigned int height, const std::string& hash, unsigned int time, unsigned char algo, double difficulty);
+    std::string getBlockHash(unsigned int height);
+    unsigned int getBlockHeight();
     bool isHeightIndexed(unsigned int height); //true if the analyzer has finished processing height
-    void clearBlocksAboveHeight(uint height);
+    void clearBlocksAboveHeight(unsigned int height);
     std::vector<BlockBasics> getLastBlocks(unsigned int limit, unsigned int start = std::numeric_limits<unsigned int>::max());
 
     //exchange table

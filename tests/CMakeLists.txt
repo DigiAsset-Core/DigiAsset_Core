@@ -11,11 +11,6 @@ set(CMAKE_CXX_STANDARD 14)
 # Ensure testFiles directory exists (not tracked by git, needed by tests at runtime)
 file(MAKE_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/testFiles)  # googletest 1.14+ requires C++14 minimum; C++17 breaks system libjsonrpccpp headers
 
-find_package(OpenSSL REQUIRED)
-find_package(Threads REQUIRED)
-find_package(jsoncpp CONFIG QUIET)
-find_package(JSONCPP QUIET)
-
 set(TESTS
         AppMainTest.cpp
         BitIO.cpp
@@ -57,6 +52,8 @@ set(TESTS
         PermanentStoragePoolMetaProcessorTest.cpp
         MalformedChainDataTest.cpp
         AssetSafetyRulesTest.cpp
+        AssetWalletAmountTest.cpp
+        RangeOverflowReplayTest.cpp
         TestHelpers.cpp TestHelpers.h RPCMethods.cpp RPCMethods.h)
 
 #load RPC tests
@@ -68,29 +65,8 @@ endforeach()
 # 'Google_Tests_run' is the target name
 # 'test1.cpp tests2.cpp' are source files with tests
 add_executable(Google_Tests_run ${TESTS})   #digibyteapi
-find_package(SQLite3 QUIET)
-find_package(CURL REQUIRED)
-target_link_libraries(Google_Tests_run digiasset_core_lib CURL::libcurl)
-if(TARGET SQLite::SQLite3)
-    target_link_libraries(Google_Tests_run SQLite::SQLite3)
-else()
-    target_link_libraries(Google_Tests_run sqlite3)
+if(MSVC)
+    #the string tests hold UTF-8, which MSVC otherwise reads in the system code page
+    target_compile_options(Google_Tests_run PRIVATE /utf-8 /Zc:char8_t-)
 endif()
-target_link_libraries(Google_Tests_run gtest gtest_main)
-target_link_libraries(Google_Tests_run OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
-if(TARGET jsoncpp_lib)
-    target_link_libraries(Google_Tests_run jsoncpp_lib)
-elseif(TARGET jsoncpp_object)
-    target_link_libraries(Google_Tests_run jsoncpp_object)
-else()
-    target_link_libraries(Google_Tests_run ${JSONCPP_LIBRARIES})
-endif()
-find_package(libjson-rpc-cpp CONFIG QUIET)
-if(TARGET libjson-rpc-cpp::jsonrpccpp-common)
-    target_link_libraries(Google_Tests_run libjson-rpc-cpp::jsonrpccpp-common libjson-rpc-cpp::jsonrpccpp-client)
-else()
-    target_link_libraries(Google_Tests_run jsonrpccpp-common jsonrpccpp-client)
-endif()
-if(WIN32)
-    target_link_libraries(Google_Tests_run ws2_32 mswsock bcrypt)
-endif()
+target_link_libraries(Google_Tests_run digiasset_core_lib gtest gtest_main)

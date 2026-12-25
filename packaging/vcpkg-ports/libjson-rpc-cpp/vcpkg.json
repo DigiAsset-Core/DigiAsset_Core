@@ -1,0 +1,22 @@
+{
+  "name": "libjson-rpc-cpp",
+  "version": "1.4.1",
+  "description": "JSON-RPC framework for C++ (common and HTTP client parts only)",
+  "homepage": "https://github.com/cinemast/libjson-rpc-cpp",
+  "license": "MIT",
+  "dependencies": [
+    {
+      "name": "curl",
+      "default-features": false
+    },
+    "jsoncpp",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}

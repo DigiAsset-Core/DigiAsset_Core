@@ -278,8 +278,8 @@ The same `-DBUILD_QT=OFF`/`-DBUILD_TEST=ON` options as the Ubuntu section apply.
 
 ## Install on Windows
 
-The daemon (`digiasset_core.exe`) builds natively on Windows with Visual Studio and
-vcpkg.  The CLI, web server, and Qt GUI are not yet built natively — if you need those
+The daemon (`digiasset_core.exe`) and the GUI (`digiasset_core-qt.exe`) build natively on
+Windows with Visual Studio and vcpkg.  The CLI and web server do not yet — if you need those
 on Windows, use [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) with
 Ubuntu 22.04 and follow the [Ubuntu instructions](#install-on-ubuntu) inside WSL.
 
@@ -293,19 +293,26 @@ To build natively you need [Visual Studio 2022](https://visualstudio.microsoft.c
 git clone -b master --recursive https://github.com/DigiAsset-Core/DigiAsset_Core.git
 cd DigiAsset_Core
 
-rem Install dependencies with vcpkg (uses vcpkg.json manifest)
+rem Get vcpkg.  The next step uses it to build the dependencies listed in vcpkg.json,
+rem which takes a while the first time.
 git clone https://github.com/microsoft/vcpkg.git
 vcpkg\bootstrap-vcpkg.bat
 
 rem Configure and build the daemon
-cmake -B build -DCMAKE_BUILD_TYPE=Release ^
+cmake -B build -A x64 ^
     -DCMAKE_TOOLCHAIN_FILE=vcpkg\scripts\buildsystems\vcpkg.cmake ^
     -DVCPKG_TARGET_TRIPLET=x64-windows ^
     -DBUILD_TEST=OFF -DBUILD_CLI=OFF -DBUILD_WEB=OFF -DBUILD_QT=OFF
 cmake --build build --config Release
 ```
 
-The binary is written to `build\Release\digiasset_core.exe`.  You will also need a
+The binary is written to `bin\Release\digiasset_core.exe`.
+
+To build the GUI as well, install Qt 6.8 or newer (MSVC 2022 64-bit, with Qt Charts) and
+configure with `-DBUILD_QT=ON -DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64`, adjusted to where
+Qt is installed.
+
+You will also need a
 DigiByte Core node (v8.22.2) and an [IPFS (kubo)](https://docs.ipfs.tech/install/) node
 running, the same as on other platforms.
 

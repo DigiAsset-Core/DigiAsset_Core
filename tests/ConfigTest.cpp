@@ -17,13 +17,13 @@ using namespace std;
 // ─────────────────────────────────────────────────────────────────────────────
 
 static string writeTempConfig(const string& content) {
-    char path[] = "/tmp/digiasset_config_test_XXXXXX";
-    int fd = mkstemp(path);
-    if (fd == -1) throw runtime_error("mkstemp failed");
-    FILE* f = fdopen(fd, "w");
-    fputs(content.c_str(), f);
-    fclose(f);
-    return string(path);
+    static int counter = 0;
+    string path = "_config_test_" + to_string(++counter) + ".cfg";
+    ofstream f(path, ios::binary | ios::trunc);
+    if (!f) throw runtime_error("could not write " + path);
+    f << content;
+    f.close();
+    return path;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -99,7 +99,7 @@ public:
     //functions that drop connection
     void setFileName(const std::string& fileName, bool useAssetPort = false);
     void setConfig(const std::string& username, const std::string& password, const std::string& address = "127.0.0.1",
-                   uint port = 14022);
+                   unsigned int port = 14022);
     void dropConnection();
 
     //functions that create connection
@@ -113,8 +113,8 @@ public:
     std::string getFileName();
 
     //functions that require a connection.  all will throw a not connected error if connection lost
-    uint getBlockCount();
-    std::string getBlockHash(uint height);
+    unsigned int getBlockCount();
+    std::string getBlockHash(unsigned int height);
     blockinfo_t getBlock(const std::string& hash);
     getrawtransaction_t getRawTransaction(const std::string& txid);
     std::vector<unspenttxout_t> listUnspent(int minconf = 1, int maxconf = 99999999, const std::vector<std::string>& addresses = {});

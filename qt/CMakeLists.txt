@@ -15,11 +15,7 @@ set(CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake/modules)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/")
 
 # --- Find external dependencies ---
-# JSONCPP/JSONRPCCPP are resolved further down with the same cascade the daemon uses
-# (src/CMakeLists.txt).  The legacy Find modules only look in /usr, /usr/local and
-# win32-deps, so on Windows under vcpkg they find nothing - which is why the GUI could
-# not be built natively there.
-find_package(CURL REQUIRED)
+# Everything except Qt comes from cmake/Dependencies.cmake
 
 # --- Find Qt libraries ---
 # Works with Qt5 or Qt6 - whichever is installed
@@ -91,49 +87,8 @@ endif()
 set(APP_ICON_RESOURCE ../bin/images/app_icon.rc)
 target_sources(digiasset_core-qt PRIVATE ${APP_ICON_RESOURCE})
 
-# --- Link system libraries (curl, ssl, crypto, pthread) ---
-find_package(OpenSSL REQUIRED)
-find_package(Threads REQUIRED)
-target_link_libraries(digiasset_core-qt PRIVATE CURL::libcurl)
-target_link_libraries(digiasset_core-qt PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
-
-# --- Link JSON libraries ---
-# JsonCpp: try vcpkg/cmake config first, then pkg-config (Linux/macOS), then custom Find module
-find_package(jsoncpp CONFIG QUIET)
-if(TARGET jsoncpp_lib)
-    target_link_libraries(digiasset_core-qt PRIVATE jsoncpp_lib)
-elseif(TARGET jsoncpp_object)
-    target_link_libraries(digiasset_core-qt PRIVATE jsoncpp_object)
-else()
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(JSONCPP jsoncpp)
-    endif()
-    if(JSONCPP_FOUND)
-        target_include_directories(digiasset_core-qt PRIVATE ${JSONCPP_INCLUDE_DIRS})
-        target_link_libraries(digiasset_core-qt PRIVATE ${JSONCPP_LIBRARIES})
-    else()
-        find_package(JSONCPP REQUIRED)  # custom cmake/FindJSONCPP.cmake
-        target_include_directories(digiasset_core-qt PRIVATE ${JSONCPP_INCLUDE_DIRS})
-        target_link_libraries(digiasset_core-qt PRIVATE ${JSONCPP_LIBRARIES})
-    endif()
-endif()
-
-# libjson-rpc-cpp: try vcpkg/cmake config first, then plain library names
-find_package(libjson-rpc-cpp CONFIG QUIET)
-if(TARGET libjson-rpc-cpp::jsonrpccpp-common)
-    target_link_libraries(digiasset_core-qt PRIVATE
-            libjson-rpc-cpp::jsonrpccpp-common libjson-rpc-cpp::jsonrpccpp-client)
-else()
-    find_package(JSONRPCCPP REQUIRED)  # custom cmake/FindJSONRPCCPP.cmake
-    target_include_directories(digiasset_core-qt PRIVATE ${JSONRPCCPP_INCLUDE_DIRS})
-    target_link_libraries(digiasset_core-qt PRIVATE jsonrpccpp-common jsonrpccpp-client)
-endif()
-
-# Windows: the RPC client pulls in Winsock
-if(WIN32)
-    target_link_libraries(digiasset_core-qt PRIVATE ws2_32)
-endif()
+# --- Link curl, openssl and the JSON-RPC client ---
+target_link_libraries(digiasset_core-qt PRIVATE digiasset_rpc_deps)
 
 # --- Link SQLite (if needed) ---
 # target_link_libraries(digiasset_core-qt PUBLIC sqlite3)

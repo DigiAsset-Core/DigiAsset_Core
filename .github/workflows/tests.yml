@@ -1,0 +1,50 @@
+name: Unit tests
+
+on:
+  push:
+    branches: [ master, development ]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:      # release.yml will not publish unless this passes
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsqlite3-dev libssl-dev \
+            libcurl4-openssl-dev libjsoncpp-dev libboost-dev
+
+      - name: Build libjson-rpc-cpp
+        run: bash packaging/build-libjson-rpc-cpp.sh
+
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
+            -DBUILD_CLI=OFF -DBUILD_WEB=OFF -DBUILD_QT=OFF
+          cmake --build build -j$(nproc) --target Google_Tests_run
+
+      # These need a live DigiByte Core and IPFS node, or the database only a run against them
+      # creates.  They are left out by name, so any new test runs here unless it is added.
+      # Run them by hand before a release - see tests/RPCMethods.cpp.
+      - name: Run
+        working-directory: bin
+        env:
+          NEEDS_NODE: "RPCMethodsTest.*:DigiByteCore.*:DigiAssetTransaction.existingAssetTransactions:\
+            DigiAsset.getStrCount:PermanentStoragePool.mctrivia_allAddressesRecognized"
+        run: |
+          set -euo pipefail
+          # Not subscribed: a subscribed pool asks the wallet for a payout address and then
+          # announces itself to the live pool server, which CI must not do.
+          printf 'psp0subscribe=0\npsp1subscribe=0\n' > config.cfg
+          {
+            echo "### Not run here (need a live node)"
+            ./Google_Tests_run --gtest_list_tests --gtest_filter="$NEEDS_NODE" | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ./Google_Tests_run --gtest_filter="-$NEEDS_NODE"

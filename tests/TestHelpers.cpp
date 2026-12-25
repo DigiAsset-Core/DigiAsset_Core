@@ -8,10 +8,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <exception>
-#include <execinfo.h>
 #include <string>
-#include <unistd.h>
 #include <vector>
+#ifndef _WIN32
+#include <execinfo.h> //the backtrace below is a Linux and macOS debugging aid
+#include <unistd.h>
+#endif
 
 using namespace std;
 
@@ -20,9 +22,11 @@ namespace {
     //failed" during process exit) print WHERE it was thrown from before aborting -
     //the default terminate gives no backtrace which made that flake undebuggable
     [[noreturn]] void printBacktraceAndAbort() {
+#ifndef _WIN32
         void* frames[64];
         int count = backtrace(frames, 64);
         backtrace_symbols_fd(frames, count, STDERR_FILENO);
+#endif
         abort();
     }
     struct TerminateDiagnosticInstaller {
