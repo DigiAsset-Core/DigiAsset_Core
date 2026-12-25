@@ -6,6 +6,9 @@
 #include "AssetWallet.h"
 #include "gtest/gtest.h"
 #include <jsoncpp/json/value.h>
+#include <limits>
+#include <random>
+#include <string>
 
 using AssetWallet::parseAssetAmount;
 using AssetWallet::satsToDecimal;
@@ -42,6 +45,48 @@ TEST(ParseAssetAmount, OrdinaryNumbersAreAccepted) {
     EXPECT_EQ(parseAssetAmount(Json::Value(0.29), 2), 29u);
     EXPECT_EQ(parseAssetAmount(Json::Value(1234.56), 2), 123456u);
     EXPECT_EQ(parseAssetAmount(Json::Value(5.0), 0), 5u);
+}
+
+//a double can not hold this many digits: 123456789.1234567 used to send 3 units too many
+TEST(ParseAssetAmount, NumberTooLongToBeExactIsRefused) {
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(123456789.1234567), 7));
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(1801439850.9481983), 7));
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(1801439850.5), 7)); //same double as 1801439850.5000001
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(9007199254740993.0), 0));
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(1e300), 0));
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(std::numeric_limits<double>::infinity()), 0));
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(std::numeric_limits<double>::quiet_NaN()), 0));
+
+    //the same amounts are fine as strings
+    EXPECT_EQ(parseAssetAmount(Json::Value("123456789.1234567"), 7), 1234567891234567u);
+    EXPECT_EQ(parseAssetAmount(Json::Value("1801439850.5"), 7), 18014398505000000u);
+    EXPECT_EQ(parseAssetAmount(Json::Value("9007199254740993"), 0), 9007199254740993u);
+}
+
+//0.1 + 0.2 is not 0.3, and it is not for the wallet to decide that it was meant to be
+TEST(ParseAssetAmount, InexactNumberIsRefused) {
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(0.1 + 0.2), 1));
+    EXPECT_ANY_THROW(parseAssetAmount(Json::Value(0.1 + 0.2), 7));
+}
+
+//every number of up to 15 digits must give exactly the units its text does
+TEST(ParseAssetAmount, NumberMatchesStringUpTo15Digits) {
+    std::mt19937_64 random(20261225);
+    for (uint8_t decimals = 0; decimals <= 7; decimals++) {
+        uint64_t limit = 1;
+        for (int digits = 1; digits <= 15; digits++) {
+            limit *= 10;
+            for (int i = 0; i < 2000; i++) {
+                //include the largest of each length, the rest at random
+                uint64_t units = (i == 0) ? limit - 1 : (random() % (limit - 1)) + 1;
+                std::string text = std::to_string(units);
+                if (text.length() <= decimals) text.insert(0, decimals + 1 - text.length(), '0');
+                if (decimals > 0) text.insert(text.length() - decimals, ".");
+                ASSERT_EQ(parseAssetAmount(Json::Value(std::stod(text)), decimals), units) << text;
+                ASSERT_EQ(parseAssetAmount(Json::Value(text), decimals), units) << text;
+            }
+        }
+    }
 }
 
 TEST(ParseAssetAmount, ZeroOrNegativeThrows) {

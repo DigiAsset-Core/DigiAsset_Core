@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <thread>
 
 using namespace std;
@@ -134,22 +133,31 @@ namespace AssetWallet {
     namespace {
         const uint64_t MAX_ASSET_COUNT = 18014398509481983ULL; //2^54-1, the most an issuance can create
 
-        ///Decimal string of a JSON number, to the 15 significant digits a double can be trusted for.
-        ///to_string() stops at 6 decimals but assets can have 7, so 0.0000015 became 0.000002
-        string doubleToDecimal(double value) {
-            if (!(value < static_cast<double>(MAX_ASSET_COUNT))) throw out_of_range("Amount too large");
+        const uint64_t MAX_EXACT_DOUBLE_COUNT = 999999999999999ULL; //any 15 digit decimal survives being a double
+
+        ///Units meant by a JSON number that has already become a double.  Never rounds: if the double
+        ///is not the closest one to a whole number of units, or it is too big to tell neighbouring
+        ///units apart, it is refused.  A string has neither limit.
+        uint64_t doubleToUnits(double value, uint64_t multiplier) {
             if (value <= 0) throw out_of_range("Amount must be positive");
-            int precision = 15;
-            for (double rest = value; (rest >= 1) && (precision > 0); rest /= 10) precision--;
-            char buffer[40];
-            snprintf(buffer, sizeof(buffer), "%.*f", precision, value);
-            return buffer;
+            double scaled = value * multiplier;
+            if (!(scaled <= MAX_EXACT_DOUBLE_COUNT)) { //also catches nan
+                throw out_of_range("Amount has too many digits to be read exactly as a number, send it as a string");
+            }
+            uint64_t units = static_cast<uint64_t>(llround(scaled));
+            if (static_cast<double>(units) / multiplier != value) { //both are exact, so this is the double units would give
+                throw out_of_range("Amount is not an exact number of units, check its decimals or send it as a string");
+            }
+            return units;
         }
     } // namespace
 
     uint64_t parseAssetAmount(const Json::Value& amount, uint8_t decimals) {
         const uint64_t multiplier = BitIO::pow10(decimals);
         const uint64_t maxWhole = MAX_ASSET_COUNT / multiplier; //checked before multiplying, which could wrap
+
+        //before isIntegral(), which is also true for a double that happens to be whole
+        if (amount.type() == Json::realValue) return doubleToUnits(amount.asDouble(), multiplier);
 
         if (amount.isIntegral()) {
             if (amount.asInt64() <= 0) throw out_of_range("Amount must be positive");
@@ -158,8 +166,7 @@ namespace AssetWallet {
             return units * multiplier;
         }
 
-        //parse doubles and strings as a decimal string to avoid floating point surprises
-        string str = amount.isDouble() ? doubleToDecimal(amount.asDouble()) : amount.asString();
+        string str = amount.asString();
         if (str.empty()) throw out_of_range("Invalid amount");
 
         size_t decimalPos = str.find('.');

@@ -58,6 +58,8 @@ namespace AssetWallet {
     /**
      * Converts a user supplied amount(display units - so 1.5 of a 2 decimal asset is 150 sats)
      * in to the smallest divisible units.  Accepts integers, doubles and decimal strings.
+     * Never rounds: throws out_of_range if the amount is not an exact number of units.  Doubles are
+     * only exact to 15 digits so anything longer must be a string.
      */
     uint64_t parseAssetAmount(const Json::Value& amount, uint8_t decimals);
 
