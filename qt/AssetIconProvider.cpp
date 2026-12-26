@@ -86,7 +86,7 @@ void AssetIconProvider::loadAssetInfo(uint64_t assetIndex) {
                 break;
             }
         }
-    } catch (const DigiByteException &) {
+    } catch (const std::exception &) {
         //metadata may not have synced yet - try again on a later request
         _infoLoaded.erase(assetIndex);
     }

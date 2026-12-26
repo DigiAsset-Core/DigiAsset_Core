@@ -1,4 +1,5 @@
 #include "BalancesTab.h"
+#include "../ErrorText.h"
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QVBoxLayout>
@@ -94,7 +95,7 @@ void BalancesTab::updateBalances() {
             row++;
         }
         _statusLabel->setText(assets.empty() ? "No assets in wallet." : "");
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Error fetching balances: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText("Error fetching balances: " + errorText(e));
     }
 }

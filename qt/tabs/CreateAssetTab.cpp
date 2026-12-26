@@ -1,4 +1,5 @@
 #include "CreateAssetTab.h"
+#include "../ErrorText.h"
 #include "Config.h"
 #include <QApplication>
 #include <QEventLoop>
@@ -66,10 +67,12 @@ CreateAssetTab::CreateAssetTab(QWidget *parent) : QWidget(parent), _dgbCore() {
     for (unsigned int i = 0;; i++) {
         Json::Value args = Json::arrayValue;
         args.append(i);
-        Json::Value pool;
+        QString poolName, poolDescription;
         try {
-            pool = _dgbCore.sendcommand("getpsp", args);
-        } catch (const DigiByteException &) {
+            Json::Value pool = _dgbCore.sendcommand("getpsp", args);
+            poolName = QString::fromStdString(pool["name"].asString());
+            poolDescription = QString::fromStdString(pool["description"].asString());
+        } catch (const std::exception &) {
             break; //no more pools
         }
         //pool 0 is "Local Storage"(this node only) - metadata stored only there is lost if this
@@ -77,8 +80,8 @@ CreateAssetTab::CreateAssetTab(QWidget *parent) : QWidget(parent), _dgbCore() {
         //Delete the next line to offer it again as an option.
         if (i == 0) continue;
 
-        QCheckBox *check = new QCheckBox(QString::fromStdString(pool["name"].asString()));
-        check->setToolTip(QString::fromStdString(pool["description"].asString()));
+        QCheckBox *check = new QCheckBox(poolName);
+        check->setToolTip(poolDescription);
         check->setChecked(i == 1); //public pool on by default
         _pspChecks.push_back(check);
         _pspIndexes.push_back(i);
@@ -169,6 +172,7 @@ void CreateAssetTab::createAsset() {
         return;
     }
 
+    bool submitted = false; //true once the real issuance has been sent to the daemon
     try {
         Json::Value config = Json::objectValue;
         config["name"] = name.toStdString();
@@ -224,8 +228,8 @@ void CreateAssetTab::createAsset() {
                     Json::Value result = _dgbCore.sendcommand("getnewaddress", Json::arrayValue);
                     royaltyAddress = QString::fromStdString(result.asString());
                     _royaltyAddressEdit->setText(royaltyAddress);
-                } catch (const DigiByteException& e) {
-                    _statusLabel->setText("Could not get a wallet address for the royalty: " + QString::fromStdString(e.getMessage()));
+                } catch (const std::exception& e) {
+                    _statusLabel->setText("Could not get a wallet address for the royalty: " + errorText(e));
                     return;
                 }
             }
@@ -253,7 +257,7 @@ void CreateAssetTab::createAsset() {
             costText = QString("Storage pool fee: %1 DGB\nEstimated total cost: %2 DGB")
                                .arg(QString::fromStdString(costs["pspFee"].asString()),
                                     QString::fromStdString(costs["estimatedTotal"].asString()));
-        } catch (const DigiByteException&) {} //fall back to generic text
+        } catch (const std::exception&) {} //fall back to generic text
 
         //confirm - issuance can not be undone.  Built as an instance(rather than the static
         //QMessageBox::question helper) so it can be raised/activated - on some platforms a
@@ -284,6 +288,7 @@ void CreateAssetTab::createAsset() {
         Json::Value args = Json::arrayValue;
         args.append(config);
         Json::Value result;
+        submitted = true;
         try {
             result = _dgbCore.sendcommand("issueasset", args);
         } catch (...) {
@@ -296,8 +301,8 @@ void CreateAssetTab::createAsset() {
         _statusLabel->setText("Asset created!\ntxid: " + QString::fromStdString(result["txid"].asString()) +
                               "\nassetId: " + QString::fromStdString(result["assetId"].asString()) +
                               "\nmetadata cid: " + QString::fromStdString(result["cid"].asString()));
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Create failed: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText((submitted ? writeErrorText("Create", e) : "Create failed: " + errorText(e)));
     }
 }
 
