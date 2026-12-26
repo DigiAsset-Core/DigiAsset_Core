@@ -797,6 +797,17 @@ void Database::endTransaction() {
 }
 
 /**
+ * Undoes everything since the outermost startTransaction().  Does nothing if none is open.
+ * Needed when an error cuts a batch short: left open, the endTransaction() calls after it would
+ * only ever close inner levels and nothing would be saved again until the next restart.
+ */
+void Database::abortTransaction() {
+    if (_transactionDepth == 0) return;
+    sqlite3_exec(_db, "ROLLBACK", nullptr, nullptr, nullptr); //fails only if sqlite already rolled back itself
+    _transactionDepth = 0;
+}
+
+/**
  * Flushes the WAL back to the main database file and truncates the WAL.
  * Call periodically during heavy writes to prevent unbounded WAL growth.
  *

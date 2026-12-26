@@ -296,6 +296,15 @@ void ChainAnalyzer::phaseRangeOverflowRepair() {
 
 void ChainAnalyzer::mainFunction() {
     try {
+        if (_recoverFromError) {
+            //the pass before this one ended part way through.  Go back to the last block that was
+            //saved and clear it, the same as after a restart, or a block could be skipped or counted twice
+            Database* db = AppMain::GetInstance()->getDatabase();
+            _height = db->getBlockHeight();
+            _nextHash = db->getBlockHash(_height);
+            db->clearBlocksAboveHeight(_height);
+            _recoverFromError = false;
+        }
         phaseRewind();
         phaseSync();
         _lastErrorMessage.clear(); //a pass that got through means whatever it was is over
@@ -324,15 +333,21 @@ void ChainAnalyzer::mainFunction() {
 void ChainAnalyzer::handleSyncError(const string& message) {
     Log* log = Log::GetInstance();
 
-    if (message == _lastErrorMessage) {
+    //undo the unfinished batch now, so nothing waits on it while we pause
+    AppMain::GetInstance()->getDatabase()->abortTransaction();
+    _recoverFromError = true;
+
+    //a pass can last for days, so the same hiccup further along the chain is not the same failure
+    if ((message == _lastErrorMessage) && (_height <= _lastErrorHeight)) {
         _repeatErrorCount++;
     } else {
         _lastErrorMessage = message;
         _repeatErrorCount = 1;
     }
+    _lastErrorHeight = _height;
 
     if (_repeatErrorCount < REPEAT_ERRORS_BEFORE_PAUSE) {
-        log->addMessage("Chain analyzer error: " + message, Log::ERROR);
+        log->addMessage("Chain analyzer error at block " + to_string(_height) + ": " + message, Log::ERROR);
         pause(1);
         return;
     }

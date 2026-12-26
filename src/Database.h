@@ -337,6 +337,7 @@ public:
     //performance related
     void startTransaction();
     void endTransaction();
+    void abortTransaction();    //throws away everything since the outermost startTransaction
     void walCheckpoint();       //flushes WAL back to main db and truncates the WAL file
     void
     disableWriteVerification(); //on power failure not all commands may be written.  If using need to check at startup

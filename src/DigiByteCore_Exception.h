@@ -62,6 +62,11 @@ public:
         return msg;
     }
 
+    //without this, anything catching std::exception could only report "Unknown exception"
+    const char* what() const noexcept override {
+        return msg.c_str();
+    }
+
 
     std::string removePrefix(const std::string& in, const std::string& pattern) {
         std::string ret = in;
