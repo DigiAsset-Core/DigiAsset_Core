@@ -31,7 +31,9 @@ Building this project produces up to 4 binaries (all placed in `bin/`):
 
 ## Requirements
 
-- **DigiByte Core v8.22.2** with `txindex=1`.  Wallet support must be enabled (it is in the
+- **DigiByte Core v9.26.7 or newer** with `txindex=1`.  The daemon will not start with an older one.
+  Versions before 9.26.6 do not follow the rules DigiByte brought in at block 24,490,000, so they
+  can be on the wrong chain.  Wallet support must be enabled (it is in the
   official release binaries) if you want to create or send assets — the
   `issueasset`/`sendasset`/`getwalletbalances` methods and the wallet RPC passthrough need it.
 - **IPFS (kubo)** running on the same machine (asset metadata storage).
@@ -88,9 +90,9 @@ place the following at the end (if swap.img is already there replace it)
 ### Install DigiByte
 
 ```bash
-wget https://github.com/DigiByte-Core/digibyte/releases/download/v8.22.2/digibyte-8.22.2-x86_64-linux-gnu.tar.gz
-tar -xf digibyte-8.22.2-x86_64-linux-gnu.tar.gz
-rm digibyte-8.22.2-x86_64-linux-gnu.tar.gz
+wget https://github.com/DigiByte-Core/digibyte/releases/download/v9.26.7/digibyte-9.26.7-x86_64-linux-gnu.tar.gz
+tar -xf digibyte-9.26.7-x86_64-linux-gnu.tar.gz
+rm digibyte-9.26.7-x86_64-linux-gnu.tar.gz
 mkdir .digibyte
 nano .digibyte/digibyte.conf
 ```
@@ -131,7 +133,7 @@ Group=<your-username>
 
 Type=forking
 PIDFile=/home/<your-username>/.digibyte/digibyted.pid
-ExecStart=/home/<your-username>/digibyte-8.22.2/bin/digibyted -daemon -pid=/home/<your-username>/.digibyte/digibyted.pid \
+ExecStart=/home/<your-username>/digibyte-9.26.7/bin/digibyted -daemon -pid=/home/<your-username>/.digibyte/digibyted.pid \
 -conf=/home/<your-username>/.digibyte/digibyte.conf -datadir=/home/<your-username>/.digibyte
 
 Restart=always
@@ -260,7 +262,8 @@ Tested on macOS (Intel and Apple Silicon) with [Homebrew](https://brew.sh).
 
 ### Install DigiByte
 
-Download and install [digibyte-8.22.2-osx.dmg](https://github.com/DigiByte-Core/digibyte/releases/download/v8.22.2/digibyte-8.22.2-osx.dmg),
+Download DigiByte Core 9.26.7 for [Apple Silicon](https://github.com/DigiByte-Core/digibyte/releases/download/v9.26.7/digibyte-9.26.7-arm64-apple-darwin.zip)
+or [Intel](https://github.com/DigiByte-Core/digibyte/releases/download/v9.26.7/digibyte-9.26.7-x86_64-apple-darwin.zip) and install it,
 then create `~/Library/Application Support/DigiByte/digibyte.conf` with the same settings as
 the Ubuntu section above (rpcuser, rpcpassword, rpcport=14022, txindex=1, server=1).
 
@@ -335,7 +338,7 @@ To build the GUI as well, install Qt 6.8 or newer (MSVC 2022 64-bit, with Qt Cha
 configure with `-DBUILD_QT=ON -DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64`, adjusted to where
 Qt is installed.
 
-You will also need a DigiByte Core node (v8.22.2) and an
+You will also need a DigiByte Core node (v9.26.7) and an
 [IPFS (kubo)](https://docs.ipfs.tech/install/) node running, the same as on other platforms.
 
 ## Configure DigiAsset Core
@@ -423,6 +426,9 @@ To resync, stop the daemon, rename `chain.db` (and `chain.db-wal` and `chain.db-
 there), and start it again.  It rebuilds from the DigiByte blockchain, and balances are incomplete
 until it finishes.  This does not touch your DigiByte wallet.  Leave `config.cfg` and `local.db`
 where they are.  Delete the renamed files once the new sync is done.
+
+**Upgrade DigiByte Core to 9.26.7 or newer first** if yours is older.  The daemon will not start with
+an older one.
 
 **Put `verifydatabasewrite=0` in `config.cfg` before you start the resync.**  The default is `1`, and
 [example.cfg](example.cfg) estimates 10 days for a full sync that way against 1 day with `0`.  Start

@@ -201,16 +201,16 @@ void ChainAnalyzer::setPruneAge(int age) {
 void ChainAnalyzer::startupFunction() {
     //mark as initializing
     _state = INITIALIZING;
-    AppMain* main = AppMain::GetInstance();
-    Database* db = main->getDatabase();
-    DigiByteCore* dgb = main->getDigiByteCore();
+    Database* db = AppMain::GetInstance()->getDatabase();
 
     //make sure everything is set up
     if (!_verifyDatabaseWrite) db->disableWriteVerification();
 
     //find block we left off at
     _height = db->getBlockHeight();
-    _nextHash = dgb->getBlockHash(_height);
+    //our own record of that block, not the node's: phaseRewind() compares it to the node's to notice a
+    //reorganisation that happened while we were not running
+    _nextHash = db->getBlockHash(_height);
 
     //clear the block we left off on just in case it was partially processed
     Log* log = Log::GetInstance();
@@ -286,7 +286,11 @@ void ChainAnalyzer::phaseRangeOverflowRepair() {
                     Log::WARNING);
     db->clearBlocksAboveHeight(from - 1); //throws on failure, before anything is marked
     _height = from - 1;
-    _nextHash = AppMain::GetInstance()->getDigiByteCore()->getBlockHash(_height);
+    try {
+        _nextHash = db->getBlockHash(_height); //ours, so a reorganisation is still noticed
+    } catch (const Database::exceptionDataPruned&) {
+        _nextHash = AppMain::GetInstance()->getDigiByteCore()->getBlockHash(_height);
+    }
     db->setRangeOverflowRepairFrom(from);
 }
 
@@ -693,6 +697,8 @@ void ChainAnalyzer::phasePrune() {
 void ChainAnalyzer::restart() {
     Database* db = AppMain::GetInstance()->getDatabase();
     db->reset();
+    if (!shouldStoreNonAssetUTXO()) db->setBeenPrunedNonAssetUTXOHistory(true);
+    if (_rangeOverflowRepairFrom > 0) db->setRangeOverflowRepairFrom(_rangeOverflowRepairFrom); //every block gets re-read
     _height = 1;
     _nextHash = DIGIBYTE_BLOCK1_HASH;
 }

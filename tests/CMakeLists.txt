@@ -55,6 +55,7 @@ set(TESTS
         AssetSafetyRulesTest.cpp
         AssetWalletAmountTest.cpp
         RangeOverflowReplayTest.cpp
+        ReorgRecoveryTest.cpp
         TestHelpers.cpp TestHelpers.h RPCMethods.cpp RPCMethods.h)
 
 #load RPC tests

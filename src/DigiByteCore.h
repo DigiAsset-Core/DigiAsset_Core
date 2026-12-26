@@ -76,6 +76,12 @@ public:
      * @return the version, or 0 if the node did not answer
      */
     int getNodeVersion();
+
+    /**
+     * Oldest DigiByte Core we support.  Anything before 9.26.6 does not follow the rules that apply
+     * from block 24,490,000, so it can be on a different chain; 9.26.7 is the fixed release of those.
+     */
+    static const int MIN_NODE_VERSION = 92607;
     std::string getWalletName() const; //wallet the connection is pointed at.  empty=core picks
 
 

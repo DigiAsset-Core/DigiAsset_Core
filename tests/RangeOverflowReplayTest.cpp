@@ -308,12 +308,15 @@ TEST_F(RangeOverflowReplay, nodeBelowTheExploitHasNothingToRepair) {
 ///a rewind that fails part way must be done again, not recorded as finished
 TEST_F(RangeOverflowReplay, failedRepairIsRetriedOnTheNextStart) {
     storeUnrepairedNode();
-    fake->failBlockHash(REPAIR_FROM - 1, true);
-    EXPECT_ANY_THROW(RangeOverflowRepairHarness().start());
+    //this block is not in the database, so the repair has to ask DigiByte Core for it
+    ofstream(ANALYZER_CONFIG) << "rangeoverflowrepairfrom=" << REPAIR_FROM - 100 << "\n";
+    fake->failBlockHash(REPAIR_FROM - 101, true);
+    EXPECT_ANY_THROW(RangeOverflowRepairHarness(ANALYZER_CONFIG).start());
     EXPECT_EQ(db->getRangeOverflowRepairFrom(), 0);
 
-    fake->failBlockHash(REPAIR_FROM - 1, false);
-    RangeOverflowRepairHarness().start();
+    fake->failBlockHash(REPAIR_FROM - 101, false);
+    db->insertBlock(REPAIR_FROM, FakeDigiByteCore::blockHash(REPAIR_FROM), 1797963309, 0, 1.0); //the failed try cleared it
+    RangeOverflowRepairHarness(ANALYZER_CONFIG).start();
     EXPECT_EQ(holdings(), onlyTheRealUnits);
 }
 
