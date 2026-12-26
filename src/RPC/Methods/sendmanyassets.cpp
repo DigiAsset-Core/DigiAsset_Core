@@ -30,6 +30,9 @@ namespace RPC {
         *             "changeAddress"(string) - address asset change should go to.  Defaults to
         *                                       a new wallet change address
         *
+        * Refused if it would break the rules of any asset in the transaction, including those that only
+        * share a coin with the chosen one(see AssetWallet::assertTransactionFollowsRules)
+        *
         * @return txid(string) of the broadcast transaction
         */
         extern const Response sendmanyassets(const Json::Value& params) {

@@ -27,6 +27,9 @@ namespace RPC {
         *             "dryrun"(bool default false) - build the transaction and return what it
         *                                       would cost WITHOUT broadcasting anything
         *
+        * Refused if it would break the rules of any asset in the transaction, including those that only
+        * share a coin with the chosen one(see AssetWallet::assertTransactionFollowsRules)
+        *
         * @return txid(string) of the broadcast transaction, or when dryrun is set an object:
         *   "outputs", "estimatedMinerFee", "estimatedTotal"(decimal DGB strings), "sats"{...}
         */

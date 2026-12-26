@@ -46,6 +46,7 @@ http://opensource.org/licenses/MIT. -->
     "metadata": {},               // (object optional advanced) full metadata document to
                                   //     publish as is.  when used name/description/urls/
                                   //     userData are ignored
+    "rules": {},                  // (object optional) restrictions, see below
     "dryrun": false,              // (bool optional) build and price the issuance
                                   //     without broadcasting.  returns the cost
                                   //     breakdown (pspFee, ruleOutputs, assetOutputs,
@@ -61,8 +62,51 @@ http://opensource.org/licenses/MIT. -->
 </pre
                 >
                 <p>
-                    Note: rule encoding (royalties, approval lists, voting,
-                    expiry, etc.) is not supported yet.
+                    Amounts are never rounded. An amount with more decimals
+                    than the asset has is refused. So is a number that needs
+                    more than 15 digits or came from inexact arithmetic, such
+                    as 0.30000000000000004. Send those as a string, which is
+                    always read exactly: "123456789.1234567".
+                </p>
+            </div>
+            <div class="section" id="rules">
+                <h2>Rules</h2>
+                <p>
+                    All optional. They are permanent unless the asset is
+                    unlocked and issued with <tt>changeable</tt>.
+                </p>
+                <pre class="literal-block">
+{
+    "changeable": false,          // (bool) a later issuance may rewrite the rules.  needs
+                                  //     "locked": false.  not with voting or expiry
+    "approval": {                 // every transfer must be signed by approvers whose
+        "required": 2,            //     weights add up to at least required
+        "approvers": {"dgb1....": 1, "dgb1q....": 1}
+    },
+    "royalty": {                  // every transfer must pay these addresses
+        "addresses": {"dgb1....": 100000000},
+        "units": "USD"            // (optional) amounts are DGB sats, or units*100000000
+    },                            //     when units is set
+    "kyc": true,                  // only KYC verified addresses may receive it
+    "geofence": {                 // implies kyc.  "allowed" or "denied" with ISO 3166-1
+        "allowed": ["CAN"]        //     alpha-3 country codes
+    },
+    "voting": {
+        "options": ["yes", "no"], // labels, or [{"address": "..", "label": ".."}, ...]
+        "restricted": false       // true means it may only be sent to vote addresses
+    },
+    "expiry": 25000000,           // block height, or ms since 1970, after which it can not
+                                  //     be transferred.  with voting it is the vote cutoff
+    "deflation": 1                // smallest units that must be burned with every transfer
+}
+</pre
+                >
+                <p>
+                    A transfer that breaks a rule destroys the assets in it.
+                    This wallet can not yet add what royalty, approval and
+                    deflation rules need, so <tt>sendasset</tt>,
+                    <tt>sendmanyassets</tt> and <tt>burnasset</tt> refuse to
+                    move assets that have them.
                 </p>
             </div>
             <div class="section" id="output">

@@ -30,15 +30,25 @@ http://opensource.org/licenses/MIT. -->
                     create in display units.
                 </p>
                 <p>
+                    Amounts are never rounded. An amount with more decimals
+                    than the asset has is refused. So is a number that needs
+                    more than 15 digits or came from inexact arithmetic, such
+                    as 0.30000000000000004. Send those as a string, which is
+                    always read exactly: "123456789.1234567". With
+                    digiasset_core-cli in a Linux or macOS shell, put the
+                    quotes inside single quotes:
+                    <tt>'"123456789.1234567"'</tt>.
+                </p>
+                <p>
                     <tt>options</tt> (object, optional):
                 </p>
                 <pre class="literal-block">
 {
     "toAddress": "dgb1....",      // address or domain the new assets go to.
+                                  // defaults to a new wallet address
     "dryrun": false               // when true builds the transaction and returns its cost
                                   // (outputs, estimatedMinerFee, estimatedTotal) without
                                   // broadcasting anything
-                                  // defaults to a new wallet address
 }
 </pre
                 >
