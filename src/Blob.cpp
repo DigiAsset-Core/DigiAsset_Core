@@ -7,12 +7,13 @@
 #include <stdexcept>
 
 Blob::Blob(const void* data, int length) {
-    //reserve needed memory
-    _data = (unsigned char*) malloc(length);
+    //reserve needed memory (at least 1 byte: malloc(0) may return nullptr, which is not a failure)
+    _data = (unsigned char*) malloc(length > 0 ? length : 1);
     if (_data == nullptr) throw std::exception(); //failed to get needed memory
 
-    //copy data
-    memcpy(_data, data, length);
+    //copy data.  An empty SQLite blob comes back as a null pointer, and memcpy from null is undefined
+    //even for 0 bytes
+    if (length > 0) memcpy(_data, data, length);
 
     //store length
     _length = length;
