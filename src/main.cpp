@@ -227,6 +227,15 @@ int main(int argc, char* argv[]) {
                         Log::CRITICAL);
         return -1;
     }
+    const int nodeVersion = dgb.getNodeVersion(); //0 if it did not say
+    if ((nodeVersion > 0) && (nodeVersion < DigiByteCore::MIN_NODE_VERSION)) {
+        log->addMessage("DigiByte Core " + to_string(nodeVersion / 10000) + "." + to_string(nodeVersion / 100 % 100) +
+                                "." + to_string(nodeVersion % 100) +
+                                " is too old.  DigiAsset Core requires 9.26.7 or newer - versions before 9.26.6 can "
+                                "even be on the wrong chain since block 24,490,000.  Upgrade it and restart.",
+                        Log::CRITICAL);
+        return -1;
+    }
 
     /**
      * Connect to Database

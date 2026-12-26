@@ -863,7 +863,9 @@ void Database::reset() {
     char* zErrMsg = nullptr;
     int rc;
 
-    const char* sql = "DELETE FROM exchange;"
+    //all or nothing: a half done reset would be synced on top of
+    const char* sql = "BEGIN TRANSACTION;"
+                      "DELETE FROM exchange;"
                       "DELETE FROM exchangeWatch;"
                       "INSERT INTO \"exchangeWatch\" VALUES (\"dgb1qunxh378eltj2jrwza5sj9grvu5xud43vqvudwh\");"
                       "INSERT INTO \"exchangeWatch\" VALUES (\"dgb1qlk3hldeynl3prqw259u8gv0jh7w5nwppxlvt3v\");"
@@ -876,15 +878,26 @@ void Database::reset() {
                       "DELETE FROM pspFiles;"
                       "DELETE FROM pspAssets;"
                       "DELETE FROM domains;"
-                      "DELETE FROM domainsMaster;"
-                      "INSERT INTO \"domainsMasters\" VALUES (\"Ua7Bd7UVtrzavSHhpHxHZ2nzS2hGaHXRMT9sqy\",true);";
+                      "DELETE FROM domainsMasters;"
+                      "INSERT INTO \"domainsMasters\" VALUES (\"Ua7Bd7UVtrzavSHhpHxHZ2nzS2hGaHXRMT9sqy\",true);"
+                      //asset indexes have to come out the same as on every other node
+                      "UPDATE sqlite_sequence SET seq = (SELECT MAX(assetIndex) FROM assets) WHERE name = 'assets';"
+                      "COMMIT;";
 
     rc = sqlite3_exec(_db, sql, Database::defaultCallback, nullptr, &zErrMsg);
 
     if (rc != SQLITE_OK) {
         sqlite3_free(zErrMsg);
+        sqlite3_exec(_db, "ROLLBACK", nullptr, nullptr, nullptr);
         throw exceptionFailedReset();
     }
+
+    //nothing is pruned any more.  Left as they were, the sync would refuse to look up any coin below
+    //the old prune height
+    setBeenPrunedExchangeHistory(-1);
+    setBeenPrunedUTXOHistory(-1);
+    setBeenPrunedVoteHistory(-1);
+    setBeenPrunedNonAssetUTXOHistory(false);
 }
 
 
@@ -1534,7 +1547,7 @@ std::string Database::getSendingAddress(const string& txid, unsigned int vout) {
         AppMain* main = AppMain::GetInstance();
         if ((main->isDigiByteCoreSet()) && (getBeenPrunedNonAssetUTXOHistory())) {
             getrawtransaction_t txData = main->getDigiByteCore()->getRawTransaction(txid);
-            if (txData.vout[vout].scriptPubKey.addresses.size() == 1) {
+            if ((vout < txData.vout.size()) && (txData.vout[vout].scriptPubKey.addresses.size() == 1)) {
                 return txData.vout[vout].scriptPubKey.addresses[0];
             }
         }
@@ -1617,10 +1630,13 @@ AssetUTXO Database::getAssetUTXO(const string& txid, unsigned int vout, unsigned
 
     //get tx data from wallet
     getrawtransaction_t txData = main->getDigiByteCore()->getRawTransaction(txid);
+    if (vout >= txData.vout.size()) throw exceptionFailedSelect(); //no such output
     result.txid = txid;
     result.vout = vout;
     result.digibyte = txData.vout[vout].valueS;
-    result.address = txData.vout[vout].scriptPubKey.addresses[0];
+    //nonstandard outputs have no address.  They are stored as "" as well
+    const vector<string>& addresses = txData.vout[vout].scriptPubKey.addresses;
+    result.address = addresses.empty() ? "" : addresses[0];
     result.assets.clear();
     return result;
 }
