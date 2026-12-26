@@ -17,16 +17,17 @@ Building this project produces up to 4 binaries (all placed in `bin/`):
 
 ## Table of Contents
 1. [Requirements](#requirements)
-2. [Install on Ubuntu](#install-on-ubuntu)
-3. [Install on macOS](#install-on-macos)
-4. [Install on Windows](#install-on-windows)
-5. [Configure DigiAsset Core](#configure-digiasset-core)
-6. [Set DigiAsset Core to Run at Boot](#set-digiasset-core-to-run-at-boot)
-7. [Upgrading DigiAsset Core](#upgrading-digiasset-core)
-8. [Documentation](#documentation)
-9. [Event Stream](#event-stream)
-10. [Other Notes](#other-notes)
-11. [Special Thanks](#special-thanks)
+2. [Download a Release](#download-a-release)
+3. [Install on Ubuntu](#install-on-ubuntu)
+4. [Install on macOS](#install-on-macos)
+5. [Install on Windows](#install-on-windows)
+6. [Configure DigiAsset Core](#configure-digiasset-core)
+7. [Set DigiAsset Core to Run at Boot](#set-digiasset-core-to-run-at-boot)
+8. [Upgrading DigiAsset Core](#upgrading-digiasset-core)
+9. [Documentation](#documentation)
+10. [Event Stream](#event-stream)
+11. [Other Notes](#other-notes)
+12. [Special Thanks](#special-thanks)
 
 ## Requirements
 
@@ -34,8 +35,30 @@ Building this project produces up to 4 binaries (all placed in `bin/`):
   official release binaries) if you want to create or send assets — the
   `issueasset`/`sendasset`/`getwalletbalances` methods and the wallet RPC passthrough need it.
 - **IPFS (kubo)** running on the same machine (asset metadata storage).
-- **cmake 3.24+** and a C++14 capable compiler.
+- To build from source: **cmake 3.24+** and a C++14 capable compiler (C++17 for the GUI with
+  Qt 6).  The [release downloads](#download-a-release) don't need either.
 - Roughly 100GB of disk space for the DigiByte chain plus the DigiAsset database.
+
+## Download a Release
+
+The [Releases page](https://github.com/DigiAsset-Core/DigiAsset_Core/releases) has ready to run
+packages.  You still need DigiByte Core and IPFS; the install section for your system covers them.
+
+| System | Daemon | GUI |
+|---|---|---|
+| Linux (x86_64) | `digiasset_core-linux-x86_64.AppImage` | `digiasset_core-qt-linux-x86_64.AppImage` |
+| macOS (Apple Silicon) | `digiasset_core-macos-arm64.zip` | `digiasset_core-qt-macos-arm64.zip` |
+| Windows (x64) | `digiasset_core-windows-x64.zip` | `digiasset_core-qt-windows-x64.zip` |
+
+- The command line tool and the documentation server are not in the packages.  Build from source
+  for those, or on an Intel Mac.
+- Run the daemon from the folder you want its data in.  `config.cfg` and the database are created
+  in the folder it is started from.
+- On Linux make the file executable first: `chmod +x digiasset_core-linux-x86_64.AppImage`.
+  AppImages need FUSE (`sudo apt install libfuse2`).
+- The packages are not signed by a registered developer, so macOS and Windows warn the first time.
+  Only continue if the file came from the Releases page above.  On macOS allow it under System
+  Settings > Privacy & Security.  On Windows choose "More info", then "Run anyway".
 
 ## Install on Ubuntu
 
@@ -283,7 +306,7 @@ Windows with Visual Studio and vcpkg.  The CLI and web server do not yet — if 
 on Windows, use [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) with
 Ubuntu 22.04 and follow the [Ubuntu instructions](#install-on-ubuntu) inside WSL.
 
-Prebuilt Windows binaries are published on the GitHub Releases page for tagged versions.
+To use the prebuilt version instead see [Download a Release](#download-a-release).
 
 To build natively you need [Visual Studio 2022](https://visualstudio.microsoft.com/)
 (with the "Desktop development with C++" workload), [git](https://git-scm.com/), and
@@ -312,9 +335,8 @@ To build the GUI as well, install Qt 6.8 or newer (MSVC 2022 64-bit, with Qt Cha
 configure with `-DBUILD_QT=ON -DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64`, adjusted to where
 Qt is installed.
 
-You will also need a
-DigiByte Core node (v8.22.2) and an [IPFS (kubo)](https://docs.ipfs.tech/install/) node
-running, the same as on other platforms.
+You will also need a DigiByte Core node (v8.22.2) and an
+[IPFS (kubo)](https://docs.ipfs.tech/install/) node running, the same as on other platforms.
 
 ## Configure DigiAsset Core
 
@@ -324,10 +346,11 @@ The first time you run DigiAsset Core it will ask you several questions to set u
 ./digiasset_core
 ```
 
-This will create bin/config.cfg the wizard creates only the basic config for a full list of config options see example.cfg
+This creates `config.cfg` in the folder you run it from.  The wizard only asks for the basics; see
+[example.cfg](example.cfg) for every option.
 
 If DigiByte Core has **more than one wallet loaded** it cannot tell which one you mean, and every
-wallet command(issuing, sending, the PSP payout address) fails.  Name the one to use in config.cfg:
+wallet command (issuing, sending, the PSP payout address) fails.  Name the one to use in config.cfg:
 
 ```
 rpcwallet=<wallet name>
@@ -383,7 +406,33 @@ sudo systemctl start digiasset_core.service
 
 ## Upgrading DigiAsset Core
 
-When a new version is available you can upgrade by running the following commands
+### Upgrading to 1.0.0
+
+**Upgrade every node before block 24,900,000 (around 11 January 2027).**  Stricter asset rules start
+at that block.  A node still on an older version can record different balances from then on.
+
+1.0.0 also corrects asset units that were created by invalid transactions from block 24,782,330 on.
+The first start after upgrading checks for this:
+
+- **A node that kept its history** re-reads those blocks by itself.  There is nothing to do.
+- **A pruned node can't.**  It logs a `CRITICAL` message asking for a resync, on every start until it
+  is done.  With the default `pruneage` a node keeps about a day of history, so expect this if yours
+  was already synced past that block.
+
+To resync, stop the daemon, rename `chain.db` (and `chain.db-wal` and `chain.db-shm` if they are
+there), and start it again.  It rebuilds from the DigiByte blockchain, and balances are incomplete
+until it finishes.  This does not touch your DigiByte wallet.  Leave `config.cfg` and `local.db`
+where they are.  Delete the renamed files once the new sync is done.
+
+**Put `verifydatabasewrite=0` in `config.cfg` before you start the resync.**  The default is `1`, and
+[example.cfg](example.cfg) estimates 10 days for a full sync that way against 1 day with `0`.  Start
+early enough to finish before block 24,900,000.
+
+### Upgrading a release download
+
+Stop the daemon, replace the program with the new version, and start it from the same folder.
+
+### Upgrading a source build
 
 ```bash
 cd DigiAsset_Core/bin
@@ -403,7 +452,8 @@ sudo systemctl start digiasset_core.service
 
 ## Documentation
 
-To access documentation run the digiasset_core-web application then go to http://127.0.0.1:8090/
+To read the documentation run `digiasset_core-web` from the `bin/` folder of a source build, then go
+to http://127.0.0.1:8090/
 
 Highlights:
 - Every RPC method has its own documentation page, including the DigiAsset specific
@@ -450,7 +500,8 @@ The daemon shuts down cleanly on `ctrl+c`, SIGTERM or the `shutdown` RPC method
 
 ## Other Notes
 
-- If submitting pull requests please utilize the .clang-format file to keep things standardized.
+- If submitting pull requests please use the .clang-format file to keep things standardized.  The unit
+  tests run on every pull request, and a release is not published unless they pass.
 - Run the test suite with `cmake .. -DBUILD_TEST=ON`, build target `Google_Tests_run`, then
   run `./Google_Tests_run` from the `bin/` folder.  See `tests/` for details — some tests
   need a running IPFS node and a reachable DigiByte Core.
