@@ -148,6 +148,7 @@ namespace RPC {
 
             //dry run stops here: report the cost without broadcasting anything
             if (dryrun) {
+                AssetWallet::assertTransactionFollowsRules(tx); //the real one would be refused
                 uint64_t outputSats = 0;
                 for (unsigned int i = 0; i < tx.getOutputCount(); i++) outputSats += tx.getOutput(i).digibyte;
                 uint64_t minerFeeSats = AssetWallet::estimateMinerFee(tx);

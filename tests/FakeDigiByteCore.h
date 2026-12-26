@@ -19,6 +19,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 class FakeDigiByteCore {
     using tcp = boost::asio::ip::tcp;
@@ -30,11 +31,19 @@ class FakeDigiByteCore {
     std::mutex _mutex;
     std::map<std::string, Json::Value> _transactions;
     std::set<unsigned int> _failBlockHash;
+    std::map<std::string, Json::Value> _replies;
+    std::map<std::string, std::vector<Json::Value>> _calls;
     std::thread _thread; //last, so everything above exists before it runs
 
     ///@return false if the command should be answered with an error
     bool answer(const std::string& method, const Json::Value& params, Json::Value& result) {
         std::lock_guard<std::mutex> lock(_mutex);
+        _calls[method].push_back(params);
+        auto reply = _replies.find(method);
+        if (reply != _replies.end()) {
+            result = reply->second;
+            return true;
+        }
         if (method == "getblockcount") {
             result = 30000000;
             return true;
@@ -140,6 +149,18 @@ public:
     void addTransaction(const Json::Value& tx) {
         std::lock_guard<std::mutex> lock(_mutex);
         _transactions[tx["txid"].asString()] = tx;
+    }
+
+    ///Always answer method with result, for wallet commands a test only needs to see happen
+    void setReply(const std::string& method, const Json::Value& result) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _replies[method] = result;
+    }
+
+    ///Parameters of every call made to method so far
+    std::vector<Json::Value> calls(const std::string& method) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        return _calls[method];
     }
 
     void failBlockHash(unsigned int height, bool fail) {

@@ -88,6 +88,47 @@ namespace AssetWallet {
         }
     }
 
+    void assertTransactionFollowsRules(const DigiByteTransaction& tx) {
+        vector<AssetUTXO> inputs;
+        vector<AssetUTXO> outputs;
+        for (unsigned int i = 0; i < tx.getInputCount(); i++) inputs.push_back(tx.getInput(i));
+        for (unsigned int i = 0; i < tx.getOutputCount(); i++) outputs.push_back(tx.getOutput(i));
+
+        //the next block is the earliest it can confirm in
+        const unsigned int height = AppMain::GetInstance()->getDatabase()->getBlockHeight() + 1;
+        const uint64_t nowSeconds = chrono::duration_cast<chrono::seconds>(
+                                            chrono::system_clock::now().time_since_epoch())
+                                            .count();
+        for (const AssetUTXO& input: inputs) {
+            for (const DigiAsset& asset: input.assets) {
+                string reason;
+                try {
+                    asset.checkRulesPass(inputs, outputs, height, nowSeconds);
+                    continue;
+                } catch (const DigiAsset::exceptionRuleFailed& e) {
+                    reason = e.what();
+                } catch (const out_of_range& e) {
+                    reason = e.what(); //a royalty in a currency with no known exchange rate
+                }
+                string message = "Refusing: this transaction moves asset " + asset.getAssetId() + " (index " +
+                                 to_string(asset.getAssetIndex()) + ") against its rules (" + reason +
+                                 "), which would destroy every asset in the transaction.";
+                //returning it to where it came from is not a move, but only one address can be given
+                bool oneAddress = true;
+                for (const AssetUTXO& other: inputs) {
+                    for (const DigiAsset& held: other.assets) {
+                        if ((held.getAssetIndex() == asset.getAssetIndex()) && (other.address != input.address)) oneAddress = false;
+                    }
+                }
+                if (oneAddress) {
+                    message += "  If it only shares a coin with the asset you chose, set changeAddress to " +
+                               input.address + " to leave it where it is.";
+                }
+                throw DigiByteException(RPC_MISC_ERROR, message);
+            }
+        }
+    }
+
     vector<AssetUTXO> selectAssetInputs(uint64_t assetIndex, uint64_t amount) {
         vector<AssetUTXO> candidates;
         for (const AssetUTXO& utxo: getWalletUTXOs(1)) {
@@ -328,6 +369,9 @@ namespace AssetWallet {
         //coins as locked, so did not lock them itself, and once the first unlocked its
         //fundrawtransaction could pick one to pay the fee - destroying the assets on it
         std::lock_guard<std::recursive_mutex> spending(spendMutex());
+
+        //last chance to refuse: once broadcast, breaking a rule destroys every asset in it
+        assertTransactionFollowsRules(tx);
 
         //build createrawtransaction params.  Outputs use the array form so their order is
         //preserved exactly(transfer instructions reference outputs by index)

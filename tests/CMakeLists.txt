@@ -23,6 +23,7 @@ set(TESTS
         DigiAssetTest.cpp
         DigiAssetRulesTest.cpp
         AssetWalletRulesTest.cpp
+        AssetWalletSendTest.cpp
         DigiAssetTransactionTest.cpp
         DigiByteTransactionBuilderTest.cpp
         DigiAssetRulesEncodeTest.cpp
