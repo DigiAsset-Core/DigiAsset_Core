@@ -21,11 +21,12 @@ int main(int argc, char* argv[]) {
         std::string argStr(argv[i]);
         Json::Value parsedValue;
 
-        // Check if the argument could be a JSON array or object
-        if ((argStr.front() == '[' && argStr.back() == ']') || (argStr.front() == '{' && argStr.back() == '}')) {
+        // Check if the argument could be a JSON array, object or quoted string.  Quoting is how to pass
+        // something that looks like a number as a string, needed for amounts a double can't hold exactly
+        if ((argStr.size() >= 2 && argStr.front() == '"' && argStr.back() == '"') || (argStr.front() == '[' && argStr.back() == ']') || (argStr.front() == '{' && argStr.back() == '}')) {
             bool parsingSuccessful = reader.parse(argStr, parsedValue);
             if (parsingSuccessful) {
-                // If it's a JSON array or object, append it directly
+                // If it's valid JSON, append it directly
                 args.append(parsedValue);
             } else {
                 // Parsing failed, treat as a string
