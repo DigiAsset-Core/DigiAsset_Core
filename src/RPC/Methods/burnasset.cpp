@@ -26,6 +26,9 @@ namespace RPC {
         *             "dryrun"(bool default false) - build the transaction and return what it
         *                                       would cost WITHOUT broadcasting anything
         *
+        * Refused if it would break the rules of any asset in the transaction, including those that only
+        * share a coin with the chosen one(see AssetWallet::assertTransactionFollowsRules)
+        *
         * @return txid(string) of the broadcast transaction, or when dryrun is set an object:
         *   "outputs", "estimatedMinerFee", "estimatedTotal"(decimal DGB strings), "sats"{...}
         */
@@ -138,6 +141,7 @@ namespace RPC {
 
             //dry run stops here: report the cost without broadcasting anything
             if (dryrun) {
+                AssetWallet::assertTransactionFollowsRules(tx); //the real one would be refused
                 uint64_t outputSats = 0;
                 for (unsigned int i = 0; i < tx.getOutputCount(); i++) outputSats += tx.getOutput(i).digibyte;
                 uint64_t minerFeeSats = AssetWallet::estimateMinerFee(tx);

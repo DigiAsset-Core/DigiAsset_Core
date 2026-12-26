@@ -35,18 +35,48 @@ http://opensource.org/licenses/MIT. -->
                     sends 150 of the smallest unit.
                 </p>
                 <p>
+                    Amounts are never rounded. An amount with more decimals
+                    than the asset has is refused. So is a number that needs
+                    more than 15 digits or came from inexact arithmetic, such
+                    as 0.30000000000000004. Send those as a string, which is
+                    always read exactly: "123456789.1234567". With
+                    digiasset_core-cli in a Linux or macOS shell, put the
+                    quotes inside single quotes:
+                    <tt>'"123456789.1234567"'</tt>.
+                </p>
+                <p>
                     <tt>options</tt> (object, optional):
                 </p>
                 <pre class="literal-block">
 {
     "changeAddress": "dgb1....",  // address asset change should go to.
+                                  // defaults to a new wallet change address
     "dryrun": false               // when true builds the transaction and returns its cost
                                   // (outputs, estimatedMinerFee, estimatedTotal) without
                                   // broadcasting anything
-                                  // defaults to a new wallet change address
 }
 </pre
                 >
+            </div>
+            <div class="section" id="rules">
+                <h2>Assets That Share a Coin</h2>
+                <p>
+                    One coin (UTXO) can hold several assets. Sending one of
+                    them moves the others to the change address, and if that
+                    breaks one of their rules (royalty, signers, KYC, expiry,
+                    vote or required burn) every asset in the transaction is
+                    destroyed. The whole transaction is checked before it is
+                    broadcast, and refused with an error naming the asset and
+                    the rule if any asset in it would fail. A
+                    dry run reports this too.
+                </p>
+                <p>
+                    An asset that returns to the address it came from has not
+                    moved, so its rules do not apply. If the refused asset only
+                    shares a coin with the one you chose, set
+                    <tt>changeAddress</tt> to the address that coin is on. The
+                    error gives the address when there is only one.
+                </p>
             </div>
             <div class="section" id="output">
                 <h2>Output Format</h2>

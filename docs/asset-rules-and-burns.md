@@ -104,6 +104,15 @@ It refuses only the rules **no** transfer could ever satisfy: royalty, required 
 signer, and already-expired.  KYC and vote restrictions are deliberately allowed through, because
 a send to an allowed address is legal and has to keep working.
 
+That covers only the asset being sent.  A coin can hold several assets, and the others go to the
+change address, which counts as a transfer and so has to follow *their* rules.  Before 1.0.0 nothing
+checked them, so sending an unrestricted asset could destroy it along with everything sharing its
+coin.  `AssetWallet::assertTransactionFollowsRules()` runs `checkRulesPass()` on every asset in the
+finished transaction.  `fundSignSend()` calls it before anything is broadcast, and so do the dry runs.
+
+An asset that returns to the address it came from has not moved, so its rules do not apply.  That
+makes `changeAddress` a way through: set it to the address the shared coin is on.
+
 `reissueasset` does not go through `selectAssetInputs`.  It walks `getWalletUTXOs(1)` directly and
 selects only inputs where `utxo.assets.empty()`, so it spends no asset inputs and **cannot**
 destroy a holding this way.

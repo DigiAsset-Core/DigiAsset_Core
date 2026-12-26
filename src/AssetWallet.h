@@ -47,6 +47,17 @@ namespace AssetWallet {
     void assertTransferableAsset(const DigiAsset& asset, unsigned int chainHeight, uint64_t nowSeconds);
 
     /**
+     * Throws DigiByteException if any asset in the transaction would break its own rules, using the
+     * same check every node makes once it confirms.  One broken rule destroys every asset in the
+     * transaction, so this covers the assets that only share a coin with the one being sent as well.
+     * They go to the change address, which their rules may not allow.
+     *
+     * An asset going back to the address it came from has not moved, so its rules do not apply.
+     * fundSignSend() always calls this.  Dry runs should too, so they report what a send would.
+     */
+    void assertTransactionFollowsRules(const DigiByteTransaction& tx);
+
+    /**
      * Selects wallet UTXOs holding at least `amount` of the given asset.
      * Prefers UTXOs that hold only the requested asset so other assets don't need to be moved.
      * Throws DigiByteTransaction::exceptionNotEnoughFunds if the wallet lacks the requested amount.

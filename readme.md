@@ -414,13 +414,18 @@ Highlights:
 - `issueasset`, `reissueasset`, `sendasset` and `burnasset` all take a `dryrun` option
   that builds the transaction and returns a full cost breakdown (outputs, storage pool
   fee, estimated miner fee) without broadcasting anything.
+- Amounts can be numbers or strings and are never rounded.  Use strings for amounts longer
+  than 15 digits; a number that can't be read exactly is refused.
+- A send or burn is refused before broadcasting if it would break the rules of any asset in
+  the transaction, including assets that only share a coin with the one being sent.  The
+  `sendasset` page explains how to send in that case.
+- Any method the daemon doesn't recognize is transparently forwarded to the DigiByte Core
+  wallet, so the standard DigiByte/Bitcoin RPC api is available through the same port too.
 
 For how the rules are enforced and every situation in which assets are destroyed, see
 [docs/asset-rules-and-burns.md](docs/asset-rules-and-burns.md).  Worth reading before
 touching the transfer path: a rule violation burns every asset in the transaction, the
 sender's change included.
-- Any method the daemon doesn't recognize is transparently forwarded to the DigiByte Core
-  wallet, so the standard DigiByte/Bitcoin RPC api is available through the same port too.
 
 ## Event Stream
 
