@@ -29,8 +29,9 @@
 using namespace std;
 
 namespace {
-    constexpr unsigned int OPEN_PORT = 42124;       // rpcallow*=1
-    constexpr unsigned int RESTRICTED_PORT = 42125; // only version allowed
+    // below 32768: Linux gives higher ports to outgoing connections, so one may already be taken
+    constexpr unsigned int OPEN_PORT = 21424;       // rpcallow*=1
+    constexpr unsigned int RESTRICTED_PORT = 21425; // only version allowed
 
     const string OPEN_CONFIG = "serverTestOpen.cfg";
     const string RESTRICTED_CONFIG = "serverTestRestricted.cfg";
@@ -151,7 +152,7 @@ TEST_F(RPCServerTest, stopReturnsWithNothingConnected) {
     ofstream out(config);
     out << "rpcuser=testuser\n"
         << "rpcpassword=testpass\n"
-        << "rpcassetport=42126\n"
+        << "rpcassetport=21426\n"
         << "rpcparallel=2\n"
         << "rpcallow*=1\n";
     out.close();
