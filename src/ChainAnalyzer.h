@@ -150,6 +150,8 @@ private:
     unsigned int _repeatRewindCount = 0;  //number of times in a row we have rewound to it
     std::string _lastErrorMessage;        //error the last pass ended with
     unsigned int _repeatErrorCount = 0;   //number of times in a row it has been the same one
+    int _lastErrorHeight = 0;             //block it was working on at the time
+    bool _recoverFromError = false;       //the last pass ended part way through a block or batch
     void handleSyncError(const std::string& message);
     void pause(unsigned int seconds); //sleeps but gives up early if a shutdown was requested
 
@@ -164,7 +166,7 @@ private:
 
     friend class Database; //so database can modify state
     friend class RangeOverflowRepairHarness; //tests/RangeOverflowReplayTest.cpp runs the start up and one transaction
-    friend class ReorgHarness; //tests/ReorgRecoveryTest.cpp runs the start up and the rewind
+    friend class ReorgHarness; //tests/ReorgRecoveryTest.cpp runs the start up, the rewind and single passes
 
 protected:
     //watchdog controls.  Protected rather than private only so the tests can drive them without

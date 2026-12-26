@@ -1,5 +1,6 @@
 //
-// What happens when the chain this node indexed is not the chain DigiByte Core is on any more.
+// What happens when the chain this node indexed is not the chain DigiByte Core is on any more, and
+// when DigiByte Core stops answering part way through a sync.
 //
 
 #include "AppMain.h"
@@ -26,6 +27,13 @@ public:
         _analyzer.watchdogStop();
     }
     void rewind() { _analyzer.phaseRewind(); }
+    ///One pass, which has to end in an error or it would carry on to the tip
+    void pass() {
+        _analyzer.mainFunction();
+        _analyzer.watchdogStop();
+    }
+    unsigned int errorsInARow() const { return _analyzer._repeatErrorCount; }
+    const string& lastError() const { return _analyzer._lastErrorMessage; }
     unsigned int height() const { return _analyzer.getSyncHeight(); }
 };
 
@@ -155,4 +163,63 @@ TEST_F(ReorgRecovery, coinWithNoAddressCanBeLookedUp) {
     EXPECT_EQ(coin.digibyte, 150000000u);
     EXPECT_TRUE(coin.assets.empty());
     EXPECT_ANY_THROW(db->getAssetUTXO(TXID, 1, 50)) << "there is no output 1";
+}
+
+//One unanswered call left the batch of 100 blocks open.  Every later save then only closed an inner
+//level, so the node looked fine for days and lost all of it when it stopped.  The next block was skipped too
+TEST_F(ReorgRecovery, syncKeepsSavingAfterCoreStopsAnswering) {
+    storeBlocks(200, 200);
+    ReorgHarness analyzer;
+    analyzer.start();
+
+    fake->failBlockHash(350, true);
+    analyzer.pass(); //saves 200 to 299, then fails part way through the next batch
+    EXPECT_EQ(db->getBlockHeight(), 300u) << "the unfinished batch has to be undone";
+    EXPECT_NE(analyzer.lastError().find("not known to the fake"), string::npos) << analyzer.lastError();
+
+    fake->failBlockHash(350, false);
+    fake->failBlockHash(550, true);
+    analyzer.pass();
+    EXPECT_EQ(analyzer.errorsInARow(), 1u) << "a failure further along the chain is a new one";
+
+    //what a restart would find
+    db.reset();
+    db.reset(new Database(DB_PATH));
+    AppMain::GetInstance()->setDatabase(db.get());
+    EXPECT_EQ(db->getBlockHeight(), 500u);
+    for (unsigned int height = 200; height <= 500; height++) {
+        ASSERT_NO_THROW(db->getBlockHash(height)) << "block " << height << " was skipped";
+    }
+}
+
+//near the tip every block is saved on its own
+TEST_F(ReorgRecovery, blockThatFailedPartWayIsRedoneFromItsStart) {
+    fake->setTip(210);
+    storeBlocks(200, 200);
+    Json::Value tx = FakeDigiByteCore::transaction(TXID);
+    FakeDigiByteCore::addOutput(tx, "dgb1qsomebody", 1.5);
+    fake->addTransaction(tx);
+    const string missing = string(63, '0') + "b";
+    fake->addToBlock(205, TXID);
+    fake->addToBlock(205, missing);
+
+    ReorgHarness analyzer;
+    analyzer.start();
+    analyzer.pass(); //the first transaction of block 205 works, the second does not
+    EXPECT_EQ(db->getBlockHeight(), 205u);
+    EXPECT_TRUE(db->getAddressUTXOs("dgb1qsomebody").empty()) << "half a block must not be left behind";
+    analyzer.pass();
+    EXPECT_EQ(analyzer.errorsInARow(), 2u) << "the same block failing again is the same failure";
+
+    tx["txid"] = missing;
+    tx["vout"][0]["scriptPubKey"]["address"] = "dgb1qother";
+    fake->addTransaction(tx);
+    fake->failBlockHash(208, true);
+    analyzer.pass();
+    db.reset();
+    db.reset(new Database(DB_PATH));
+    AppMain::GetInstance()->setDatabase(db.get());
+    EXPECT_EQ(db->getBlockHeight(), 207u);
+    EXPECT_EQ(db->getAddressUTXOs("dgb1qsomebody").size(), 1u);
+    EXPECT_EQ(db->getAddressUTXOs("dgb1qother").size(), 1u);
 }
