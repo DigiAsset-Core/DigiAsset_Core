@@ -28,19 +28,18 @@ set(SOURCE_FILES
 
 add_executable(digiasset_core-cli main.cpp ${SOURCE_FILES} ${HEADER_FILES})
 
-
-
-
-target_link_libraries(digiasset_core-cli PRIVATE CURL::libcurl)
-target_link_libraries(digiasset_core-cli PRIVATE ssl)
-target_link_libraries(digiasset_core-cli PRIVATE pthread)
-
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 target_include_directories(digiasset_core-cli PRIVATE ${JSONCPP_INCLUDE_DIRS})
-target_link_libraries(digiasset_core-cli PRIVATE ${JSONCPP_LIBRARIES})
-target_link_libraries(digiasset_core-cli PRIVATE jsonrpccpp-common)
-target_link_libraries(digiasset_core-cli PRIVATE jsonrpccpp-client)
+#Order matters when these are static libraries: each one has to come before the ones it uses
+target_link_libraries(digiasset_core-cli PRIVATE
+        jsonrpccpp-client
+        jsonrpccpp-common
+        ${JSONCPP_LIBRARIES}
+        CURL::libcurl
+        ssl
+        pthread
+        )
 
 
 install(TARGETS digiasset_core-cli DESTINATION bin)

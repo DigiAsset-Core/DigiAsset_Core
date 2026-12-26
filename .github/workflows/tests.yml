@@ -27,8 +27,8 @@ jobs:
       - name: Build
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
-            -DBUILD_CLI=OFF -DBUILD_WEB=OFF -DBUILD_QT=OFF
-          cmake --build build -j$(nproc) --target Google_Tests_run
+            -DBUILD_CLI=ON -DBUILD_WEB=OFF -DBUILD_QT=OFF
+          cmake --build build -j$(nproc) --target Google_Tests_run digiasset_core-cli
 
       # These need a live DigiByte Core and IPFS node, or the database only a run against them
       # creates.  They are left out by name, so any new test runs here unless it is added.
