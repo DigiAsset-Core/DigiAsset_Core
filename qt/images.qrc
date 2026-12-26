@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/images">
+        <file alias="spinner.gif">../bin/images/spinner.gif</file>
+        <file alias="app_icon.png">../bin/images/app_icon.png</file>
+    </qresource>
+</RCC>

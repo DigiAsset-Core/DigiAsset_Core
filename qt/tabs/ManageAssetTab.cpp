@@ -1,4 +1,5 @@
 #include "ManageAssetTab.h"
+#include "../ErrorText.h"
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -89,8 +90,8 @@ void ManageAssetTab::refreshAssets() {
         if (_assetCombo->count() == 0) {
             _statusLabel->setText("No assets in wallet.");
         }
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Error loading wallet assets: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText("Error loading wallet assets: " + errorText(e));
     }
 }
 
@@ -113,8 +114,8 @@ void ManageAssetTab::burnAsset() {
         dryArgs.append(options);
         Json::Value costs = _dgbCore.sendcommand("burnasset", dryArgs);
         costText = "Estimated cost: " + QString::fromStdString(costs["estimatedTotal"].asString()) + " DGB";
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Burn failed: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText("Burn failed: " + errorText(e));
         return;
     }
 
@@ -129,11 +130,12 @@ void ManageAssetTab::burnAsset() {
         args.append(assetIndex);
         args.append(amount.toStdString());
         Json::Value txid = _dgbCore.sendcommand("burnasset", args);
-        _statusLabel->setText("Burned!  txid: " + QString::fromStdString(txid.asString()));
         _burnAmountEdit->clear();
-        refreshAssets();
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Burn failed: " + QString::fromStdString(e.getMessage()));
+        QString done = "Burned!  txid: " + QString::fromStdString(txid.asString());
+        refreshAssets(); //clears the status, so say it worked afterwards
+        _statusLabel->setText(done);
+    } catch (const std::exception &e) {
+        _statusLabel->setText(writeErrorText("Burn", e));
     }
 }
 
@@ -159,8 +161,8 @@ void ManageAssetTab::reissueAsset() {
         dryArgs.append(options);
         Json::Value costs = _dgbCore.sendcommand("reissueasset", dryArgs);
         costText = "Estimated cost: " + QString::fromStdString(costs["estimatedTotal"].asString()) + " DGB";
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Reissue failed: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText("Reissue failed: " + errorText(e));
         return;
     }
 
@@ -178,10 +180,11 @@ void ManageAssetTab::reissueAsset() {
         args.append(amount.toStdString());
         if (!toAddress.isEmpty()) args.append(options);
         Json::Value result = _dgbCore.sendcommand("reissueasset", args);
-        _statusLabel->setText("Reissued!  txid: " + QString::fromStdString(result["txid"].asString()));
         _reissueAmountEdit->clear();
-        refreshAssets();
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Reissue failed: " + QString::fromStdString(e.getMessage()));
+        QString done = "Reissued!  txid: " + QString::fromStdString(result["txid"].asString());
+        refreshAssets(); //clears the status, so say it worked afterwards
+        _statusLabel->setText(done);
+    } catch (const std::exception &e) {
+        _statusLabel->setText(writeErrorText("Reissue", e));
     }
 }

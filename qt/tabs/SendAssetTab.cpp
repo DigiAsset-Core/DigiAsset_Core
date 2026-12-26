@@ -1,4 +1,5 @@
 #include "SendAssetTab.h"
+#include "../ErrorText.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QMessageBox>
@@ -76,8 +77,8 @@ void SendAssetTab::refreshAssets() {
         if (_assetCombo->count() == 0) {
             _statusLabel->setText("No assets in wallet.");
         }
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Error loading wallet assets: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText("Error loading wallet assets: " + errorText(e));
     }
 }
 
@@ -102,10 +103,11 @@ void SendAssetTab::sendAsset() {
         args.append((Json::UInt64) _assetCombo->currentData().toULongLong());
         args.append(amount.toStdString());
         Json::Value txid = _dgbCore.sendcommand("sendasset", args);
-        _statusLabel->setText("Sent!  txid: " + QString::fromStdString(txid.asString()));
         _amountEdit->clear();
-        refreshAssets();
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Send failed: " + QString::fromStdString(e.getMessage()));
+        QString done = "Sent!  txid: " + QString::fromStdString(txid.asString());
+        refreshAssets(); //clears the status, so say it worked afterwards
+        _statusLabel->setText(done);
+    } catch (const std::exception &e) {
+        _statusLabel->setText(writeErrorText("Send", e));
     }
 }

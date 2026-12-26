@@ -1,4 +1,5 @@
 #include "HistoryTab.h"
+#include "../ErrorText.h"
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -122,8 +123,8 @@ void HistoryTab::updateHistory() {
         _olderButton->setEnabled(_lastCount == PAGE_SIZE); //a short page is the oldest one
 
         applyFilter();
-    } catch (const DigiByteException &e) {
-        _statusLabel->setText("Error fetching history: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        _statusLabel->setText("Error fetching history: " + errorText(e));
     }
 }
 
@@ -173,7 +174,7 @@ std::map<std::string, HistoryTab::AssetMove> HistoryTab::txAssets(const std::str
                 for (const auto &a: spk["addresses"]) byAddress[a.asString()] = move;
             }
         }
-    } catch (const DigiByteException &) {
+    } catch (const std::exception &) {
         //an unconfirmed transaction has no blockhash yet, so the daemon can't decode its
         //assets and this call fails - treat as a plain DGB transaction for now, but(below)
         //don't cache that verdict so it gets re-checked once the transaction confirms

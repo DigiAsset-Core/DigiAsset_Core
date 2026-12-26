@@ -1,4 +1,5 @@
 #include "Config.h"
+#include "ErrorText.h"
 #include "Database.h"
 #include "DigiByteCore.h"
 #include "PlotManager.h"
@@ -12,7 +13,10 @@
 #include "tabs/SyncTab.h"
 #include <QApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QLabel>
+#include <QMessageBox>
 #include <QMovie>
 #include <QProcess>
 #include <QProgressBar>
@@ -30,7 +34,7 @@ QLabel *timeLabel = nullptr;
 QLabel *loadingSpinner = nullptr;
 QMovie *spinnerMovie = nullptr;
 QTabWidget *tabWidget = nullptr;
-RPCLoader loader;  // Create a single instance of Loader
+RPCLoader *loader = nullptr;  // Created in main, once we know there is a config to read
 
 int previousRemaining = 0;
 double estimatedTime = -1;  //give impossible value as flag to show it is not set
@@ -118,7 +122,7 @@ QString estimateTimeRemaining(int sync, int count) {
 
 
 void updateLoadingProgress(QTimer *timer, QWidget &splash) {
-    DigiByteCore& dgb = loader.getCore();
+    DigiByteCore& dgb = loader->getCore();
 
     try {
         Json::Value args = Json::arrayValue;
@@ -127,7 +131,7 @@ void updateLoadingProgress(QTimer *timer, QWidget &splash) {
         int count = result["count"].asInt();
         int sync = result["sync"].asInt();
         int progress = count + sync;
-        int percentage = (progress * 100) / count;
+        int percentage = (count > 0) ? static_cast<int>((progress * 100LL) / count) : 0; //100 x height is too big for an int
 
         progressBar->setValue(percentage);
 
@@ -185,8 +189,8 @@ void updateLoadingProgress(QTimer *timer, QWidget &splash) {
             tabWidget->show();
         }
 
-    } catch (const DigiByteException &e) {
-        statusLabel->setText("Error: " + QString::fromStdString(e.getMessage()));
+    } catch (const std::exception &e) {
+        statusLabel->setText("Error: " + errorText(e));
     }
 }
 
@@ -198,6 +202,7 @@ void showLoadingScreen(QApplication &app) {
     QVBoxLayout *layout = new QVBoxLayout(&splash);
     statusLabel = new QLabel("Starting DigiAsset Core...");
     statusLabel->setAlignment(Qt::AlignCenter);
+    statusLabel->setWordWrap(true); //errors can be long
 
     progressBar = new QProgressBar();
     progressBar->setRange(0, 100);
@@ -208,7 +213,7 @@ void showLoadingScreen(QApplication &app) {
     timeLabel->setAlignment(Qt::AlignCenter);
 
     loadingSpinner = new QLabel();
-    QString spinnerPath = QCoreApplication::applicationDirPath() + "/images/spinner.gif";
+    QString spinnerPath = ":/images/spinner.gif";
     spinnerMovie = new QMovie(spinnerPath);
     loadingSpinner->setMovie(spinnerMovie);
     loadingSpinner->setAlignment(Qt::AlignCenter);
@@ -234,7 +239,23 @@ void showLoadingScreen(QApplication &app) {
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
-    QApplication::setWindowIcon(QIcon(QCoreApplication::applicationDirPath() + "/images/app_icon.png"));
+    QApplication::setWindowIcon(QIcon(":/images/app_icon.png"));
+
+    //the daemon asks its setup questions in a terminal, which this app does not have
+    if (!QFile::exists("config.cfg")) {
+        QMessageBox::critical(nullptr, "DigiAsset Core is not set up yet",
+                              "There is no config.cfg in\n" + QDir::toNativeSeparators(QDir::currentPath()) +
+                              "\n\nRun the daemon (digiasset_core) once from a terminal in that folder.  It asks a "
+                              "few questions and creates the file.  Then start this app from the same folder.");
+        return 1;
+    }
+
+    try {
+        loader = new RPCLoader();
+    } catch (const std::exception &e) {
+        QMessageBox::critical(nullptr, "DigiAsset Core", "Could not use config.cfg: " + errorText(e));
+        return 1;
+    }
 
     startCoreProcess();
     showLoadingScreen(app);

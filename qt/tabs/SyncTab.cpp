@@ -91,7 +91,7 @@ void SyncTab::updateSyncStatus() {
             col = (col + 1) % 2;  // Alternate between columns
             if (col == 0) row++;  // Move to next row after 2 columns
         }
-    } catch (const DigiByteException &e) {
+    } catch (const std::exception &e) {
         _syncLabel->setText("Error fetching sync state.");
     }
 }

@@ -26,6 +26,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets Charts N
 set(HEADER_FILES
         PlotManager.h
         RPCLoader.h
+        ErrorText.h
         AssetIconProvider.h
         tabs/SyncTab.h
         tabs/BalancesTab.h
@@ -62,14 +63,17 @@ set(SOURCE_FILES
 # --- Create the executable ---
 # On macOS this has to be a .app bundle: macdeployqt only works on bundles, and without it the
 # released binary points at the build machine's Qt frameworks and will not start anywhere else.
-# Linux and Windows are unaffected - they stay plain executables and are bundled by
+# Linux and Windows stay plain executables and are bundled by
 # linuxdeploy and windeployqt respectively.
 if(APPLE)
     set(DIGIASSET_QT_BUNDLE MACOSX_BUNDLE)
+elseif(WIN32)
+    set(DIGIASSET_QT_BUNDLE WIN32) # a windowed program, so no console opens beside it
 endif()
 
 add_executable(digiasset_core-qt ${DIGIASSET_QT_BUNDLE}
         main.cpp
+        images.qrc # built in, so no package can be missing them
         ${SOURCE_FILES}
         ${HEADER_FILES}
         )
