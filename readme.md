@@ -146,7 +146,8 @@ You need CMake 3.24 or newer and a C++14 compiler, or C++17 for the desktop app.
 ## Credits
 
 Created by Matthew Cornelisse ([mctrivia](https://github.com/mctrivia)). Maintained by
-[chopperbriano](https://github.com/chopperbriano) and [RenzoDD](https://github.com/RenzoDD), with
+[chopperbriano](https://github.com/chopperbriano), [RenzoDD](https://github.com/RenzoDD) and
+[saltedlolly](https://github.com/saltedlolly), with help from
 [everyone who has contributed](https://github.com/DigiAsset-Core/DigiAsset_Core/graphs/contributors).
 
 Major financial support: RevGenetics, [Longevity Supplements](https://www.RevGenetics.com).
