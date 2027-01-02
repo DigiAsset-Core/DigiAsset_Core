@@ -1392,13 +1392,22 @@ getrawtransaction_t DigiByteCore::getrawtransaction(const string& txid, bool ver
                         while (iss >> tok) parts.push_back(tok);
 
                         // parts = [ m, pub1, pub2, …, pubN, n, "OP_CHECKMULTISIG" ]
-                        unsigned int m = std::stoul(parts[0]);                            // required sigs
-                        unsigned int n = std::stoul(parts[parts.size() - 2]);             // total pubkeys
-                        output.scriptPubKey.reqSigs = m;
+                        // An incomplete or unreadable asm must not crash the node: never read past
+                        // the public keys present, and take no address from one that makes no sense
+                        if (parts.size() >= 3) {
+                            try {
+                                unsigned int m = std::stoul(parts[0]);                    // required sigs
+                                unsigned int n = std::stoul(parts[parts.size() - 2]);     // total pubkeys
+                                size_t present = parts.size() - 3;
+                                output.scriptPubKey.reqSigs = m;
 
-                        // pull out exactly n pubkey hexes (parts[1] through parts[n])
-                        for (unsigned int i = 1; i <= n; ++i) {
-                            output.scriptPubKey.addresses.push_back(parts[i]);
+                                // pull out the pubkey hexes (parts[1] through parts[n])
+                                for (size_t i = 1; i <= n && i <= present; ++i) {
+                                    output.scriptPubKey.addresses.push_back(parts[i]);
+                                }
+                            } catch (const std::exception&) {
+                                // m or n is not a number
+                            }
                         }
                     } else if (type=="nulldata") {
                         //do nothing

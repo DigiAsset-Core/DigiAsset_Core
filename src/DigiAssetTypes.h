@@ -34,7 +34,7 @@ struct AssetHolder {
 
 struct AssetUTXO {
     std::string txid;
-    uint16_t vout;
+    uint32_t vout;
     std::string address;
     uint64_t digibyte; //in sats
     std::vector<DigiAsset> assets;

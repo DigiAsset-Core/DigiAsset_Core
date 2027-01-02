@@ -1554,17 +1554,18 @@ std::string Database::getSendingAddress(const string& txid, unsigned int vout) {
     getSpendingAddress.bindInt(2, vout);
     int rc = getSpendingAddress.executeStep();
     if (rc != SQLITE_ROW) {
-        //try checking wallet
+        //Not stored: either non-asset history is pruned, or the output has no address (nonstandard), which
+        //is never stored.  Ask DigiByte Core what the output is, and answer as the stored row would: the
+        //first address, which for a bare multisig is its first public key, or "" if it has none.  So every
+        //node reads it the same way, whatever it keeps.  Having none used to throw, and the block was
+        //retried forever.  A failed lookup still throws, so a fault retries the block rather than
+        //recording a different sender.
         AppMain* main = AppMain::GetInstance();
-        if ((main->isDigiByteCoreSet()) && (getBeenPrunedNonAssetUTXOHistory())) {
-            getrawtransaction_t txData = main->getDigiByteCore()->getRawTransaction(txid);
-            if ((vout < txData.vout.size()) && (txData.vout[vout].scriptPubKey.addresses.size() == 1)) {
-                return txData.vout[vout].scriptPubKey.addresses[0];
-            }
-        }
-
-        //could not be found
-        throw exceptionFailedSelect();
+        if (!main->isDigiByteCoreSet()) throw exceptionFailedSelect();
+        getrawtransaction_t txData = main->getDigiByteCore()->getRawTransaction(txid);
+        if (vout >= txData.vout.size()) throw exceptionFailedSelect();
+        const vector<string>& addresses = txData.vout[vout].scriptPubKey.addresses;
+        return addresses.empty() ? "" : addresses[0];
     }
     return getSpendingAddress.getColumnText(0);
 }

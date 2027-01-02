@@ -22,7 +22,7 @@ endif()
 # Set version number
 SET(MAJOR_VERSION 1)
 SET(MINOR_VERSION 0)
-SET(PATCH_VERSION 0)
+SET(PATCH_VERSION 1)
 SET(SO_VERSION    1)
 
 # Set output directory for binaries and libraries
