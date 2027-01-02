@@ -52,6 +52,7 @@ set(TESTS
         CurlHandlerTest.cpp
         PermanentStoragePoolMetaProcessorTest.cpp
         MalformedChainDataTest.cpp
+        StallingTransactionTest.cpp
         AssetSafetyRulesTest.cpp
         AssetWalletAmountTest.cpp
         RangeOverflowReplayTest.cpp
