@@ -4,6 +4,9 @@
 
 ## Upgrading to 1.0.0
 
+**1.0.0 is withdrawn, so please wait for the new version before upgrading.** Watch
+[the announcement](https://github.com/DigiAsset-Core/DigiAsset_Core/issues/38) for news.
+
 **Upgrade every node before block 24,900,000 (around 11 January 2027).**  Stricter asset rules start
 at that block.  A node still on an older version can record different balances from then on.
 
