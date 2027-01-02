@@ -18,6 +18,7 @@
 #include "RPC/Cache.h"
 #include "gtest/gtest.h"
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -479,4 +480,38 @@ TEST_F(StallingTransaction, OutputsPast65535KeepTheirOwnNumber) {
         EXPECT_EQ(change.assets[0].getCount(), 7u);
         EXPECT_TRUE(db->getAssetUTXO(TXID, last - 65536).assets.empty()); //where the wrapped number pointed
     }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// 5. Servers that do not answer
+///////////////////////////////////////////////////////////////////////////////
+
+//Every issuance asks the pool for its bad asset list.  A server that can't be reached must not fail the block.
+TEST_F(StallingTransaction, IssuanceWhileThePoolServerIsUnreachable) {
+#ifdef _WIN32
+    _putenv_s("https_proxy", "http://127.0.0.1:9");
+#else
+    setenv("https_proxy", "http://127.0.0.1:9", 1);
+#endif
+    freshDatabase(true);
+    Json::Value tx = FakeDigiByteCore::transaction(TXID);
+    FakeDigiByteCore::addInput(tx, SPENT, 0);
+    FakeDigiByteCore::addOutput(tx, "dgb1qfirst", 0.0001);
+    FakeDigiByteCore::addOpReturn(tx, issuance(10, {}));
+    FakeDigiByteCore::addOutput(tx, "dgb1qlast", 0.0001);
+    auto decoded = process(tx, HEIGHTS[1]);
+#ifdef _WIN32
+    _putenv_s("https_proxy", "");
+#else
+    unsetenv("https_proxy");
+#endif
+    ASSERT_TRUE(decoded);
+    EXPECT_TRUE(decoded->isIssuance());
+}
+
+//The fake answers getnetworkinfo with an error, as a node that is starting does.
+TEST_F(StallingTransaction, NodeVersionIsUnknownWhenTheNodeAnswersWithAnError) {
+    int version = -1;
+    EXPECT_NO_THROW(version = core->getNodeVersion());
+    EXPECT_EQ(version, 0);
 }

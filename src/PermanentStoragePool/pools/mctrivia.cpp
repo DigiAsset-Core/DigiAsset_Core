@@ -318,7 +318,7 @@ void mctrivia::updateBadList() {
             }
         }
 
-    } catch (const exception& e) {
+    } catch (const std::exception& e) { //std: exception alone is PermanentStoragePool::exception here
         Log* log = Log::GetInstance();
         log->addMessage("Could not refresh the bad asset list from ipfs.digiassetx.com.  "
                         "Retrying in 20 minutes",

@@ -1794,7 +1794,7 @@ int DigiByteCore::getNodeVersion() {
         Value result = sendcommand("getnetworkinfo", params);
         if (!result.isMember("version")) return 0;
         return result["version"].asInt();
-    } catch (const exception& e) {
+    } catch (const std::exception& e) { //std: exception alone is DigiByteCore::exception here
         return 0; //treat an unanswerable node as unknown rather than as too old
     }
 }
