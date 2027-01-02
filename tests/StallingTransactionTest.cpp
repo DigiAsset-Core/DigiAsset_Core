@@ -2,8 +2,8 @@
 // decoded or stored, the chain analyzer retried the block, and it threw again, restart or not.  Each
 // must now go through without an exception, and be read the same way by every node:
 //  - an issuance that sends to its last output and leaves change: a valid issuance
-//  - a first input spending an output without exactly one address: no sender.  An issuance is
-//    valid with an empty issuer; an exchange rate or KYC record from it is not one
+//  - a first input spending an output with no address, or a bare multisig: an issuance is valid, with
+//    an empty issuer or the first key; an exchange rate or KYC record from it is not one
 //  - a coinbase: never an issuance, exchange rate or KYC record
 //  - more than 65,536 outputs: each output keeps its own number
 
@@ -28,7 +28,9 @@ namespace {
     const std::string CORE_CONFIG = "_stallingCore.cfg";
     const std::string TXID = std::string(64, 'a');
     const std::string SPENT = std::string(64, 'b'); //stored: 0 sender, 1 KYC verifier, 2 exchange rate address
-    const std::string ODD = std::string(64, 'c');   //never stored: 0 nonstandard, 1 bare multisig
+    const std::string ODD = std::string(64, 'c');   //0 nonstandard, 1 bare multisig
+    const std::string FIRST_KEY = "02" + std::string(64, '1');
+    const std::string SECOND_KEY = "03" + std::string(64, '2');
     const std::string SENDER = "dgb1qsender";
     const std::string VERIFIER = "dgb1qm3wmsga7tmwlxnphjue2569z05dcj8uxjx69p6";
     const std::string RATES = "dgb1qrates";
@@ -96,6 +98,7 @@ namespace {
         out["value"] = 1.0;
         out["scriptPubKey"]["type"] = type;
         out["scriptPubKey"]["hex"] = "51";
+        if (type == "multisig") out["scriptPubKey"]["asm"] = "1 " + FIRST_KEY + " " + SECOND_KEY + " 2 OP_CHECKMULTISIG";
         tx["vout"].append(out);
     }
 } // namespace
@@ -167,6 +170,18 @@ protected:
             db->createUTXO(coin, 1000, false);
         }
         db->setBeenPrunedNonAssetUTXOHistory(prunesNonAssetHistory);
+
+        //as syncing leaves it: only a node keeping non-asset history has a row for the bare multisig,
+        //under its first key
+        if (!prunesNonAssetHistory) {
+            AssetUTXO coin;
+            coin.txid = ODD;
+            coin.vout = 1;
+            coin.address = FIRST_KEY;
+            coin.digibyte = 100000000;
+            coin.assets.clear();
+            db->createUTXO(coin, 1000, false);
+        }
     }
 
     ///decodes and stores TXID as the chain analyzer does.  Nothing may throw: a throw stalls the node
@@ -258,7 +273,7 @@ TEST_F(StallingTransaction, IssuanceFromAnOutputWithNoAddressHasNoIssuer) {
                 auto decoded = process(tx, height);
                 ASSERT_TRUE(decoded);
                 EXPECT_TRUE(decoded->isIssuance());
-                EXPECT_EQ(decoded->getIssuedAsset().getIssuer().getAddress(), "");
+                EXPECT_EQ(decoded->getIssuedAsset().getIssuer().getAddress(), (odd == 0) ? "" : FIRST_KEY);
                 EXPECT_EQ(holders(decoded->getIssuedAsset().getAssetIndex()),
                           (std::map<std::string, uint64_t>{{"dgb1qlast", 10}}));
             });
@@ -358,6 +373,31 @@ TEST_F(StallingTransaction, SpendingAnOutputWithNoAddressIsAnOrdinarySpend) {
             ASSERT_TRUE(decoded);
             EXPECT_TRUE(decoded->isStandardTransaction());
         });
+    }
+}
+
+//The keys of a bare multisig are read from the asm DigiByte Core sends.  Short or unreadable, it read
+//past the end and crashed the node
+TEST_F(StallingTransaction, IncompleteMultisigAsmIsRead) {
+    const std::vector<std::pair<std::string, std::vector<std::string>>> cases = {
+            {"", {}},
+            {"1", {}},
+            {"1 OP_CHECKMULTISIG", {}},
+            {"one " + FIRST_KEY + " two OP_CHECKMULTISIG", {}},
+            {"1 " + FIRST_KEY + " 9 OP_CHECKMULTISIG", {FIRST_KEY}}, //claims more keys than it has
+            {"1 " + FIRST_KEY + " " + SECOND_KEY + " 2 OP_CHECKMULTISIG", {FIRST_KEY, SECOND_KEY}}};
+    for (size_t i = 0; i < cases.size(); i++) {
+        SCOPED_TRACE("asm \"" + cases[i].first + "\"");
+        const std::string txid = std::string(63, 'd') + std::to_string(i);
+        Json::Value tx = FakeDigiByteCore::transaction(txid);
+        FakeDigiByteCore::addInput(tx, SPENT, 0);
+        addScript(tx, "multisig");
+        tx["vout"][0]["scriptPubKey"]["asm"] = cases[i].first;
+        fake->addTransaction(tx);
+
+        getrawtransaction_t read = core->getRawTransaction(txid);
+        ASSERT_EQ(read.vout.size(), 1u);
+        EXPECT_EQ(read.vout[0].scriptPubKey.addresses, cases[i].second);
     }
 }
 
