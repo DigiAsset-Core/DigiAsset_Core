@@ -14,10 +14,10 @@
 
 </div>
 
-> [!IMPORTANT]
-> **Upgrade every node to 1.0.0 before block 24,900,000, around 11 January 2027.** Many nodes need a full
-> resync that can take more than a week, so start now. [What to do](https://github.com/DigiAsset-Core/DigiAsset_Core/issues/38) ·
-> [Security advisory](https://github.com/DigiAsset-Core/DigiAsset_Core/security/advisories/GHSA-4j46-hmc6-g4qf)
+> [!WARNING]
+> **1.0.0 is withdrawn. Please don't install it or build it from source.** We found an issue and are working on
+> a new version. You'll still need to upgrade before block 24,900,000, around 11 January 2027, so please watch
+> [the announcement](https://github.com/DigiAsset-Core/DigiAsset_Core/issues/38) for the new version.
 
 DigiAsset Core is a node that runs beside DigiByte Core. It reads every DigiAsset transaction on the
 blockchain and keeps track of who owns what.
@@ -35,27 +35,8 @@ blockchain and keeps track of who owns what.
 
 ## Download
 
-| System | Node | Desktop app |
-|---|---|---|
-| **Windows** (64-bit) | [digiasset_core-windows-x64.zip](https://github.com/DigiAsset-Core/DigiAsset_Core/releases/latest/download/digiasset_core-windows-x64.zip) | [digiasset_core-qt-windows-x64.zip](https://github.com/DigiAsset-Core/DigiAsset_Core/releases/latest/download/digiasset_core-qt-windows-x64.zip) |
-| **macOS** (Apple Silicon) | [digiasset_core-macos-arm64.zip](https://github.com/DigiAsset-Core/DigiAsset_Core/releases/latest/download/digiasset_core-macos-arm64.zip) | [digiasset_core-qt-macos-arm64.zip](https://github.com/DigiAsset-Core/DigiAsset_Core/releases/latest/download/digiasset_core-qt-macos-arm64.zip) |
-| **Linux** (x86_64) | [digiasset_core-linux-x86_64.AppImage](https://github.com/DigiAsset-Core/DigiAsset_Core/releases/latest/download/digiasset_core-linux-x86_64.AppImage) | [digiasset_core-qt-linux-x86_64.AppImage](https://github.com/DigiAsset-Core/DigiAsset_Core/releases/latest/download/digiasset_core-qt-linux-x86_64.AppImage) |
-
-The desktop app needs the node running. For an Intel Mac, the command line tool or the documentation
-server, [build from source](#build-from-source).
-
-<details>
-<summary><b>First time opening it?</b> The files aren't signed, so your system may warn you.</summary>
-
-Only continue if the file came from this page or the
-[Releases page](https://github.com/DigiAsset-Core/DigiAsset_Core/releases).
-
-- **Windows:** choose "More info", then "Run anyway".
-- **macOS:** allow it under System Settings > Privacy & Security.
-- **Linux:** make it executable with `chmod +x digiasset_core-linux-x86_64.AppImage`. AppImages need FUSE
-  (`sudo apt install libfuse2`).
-
-</details>
+Downloads are unavailable while we prepare a new version. We'll post in
+[the announcement](https://github.com/DigiAsset-Core/DigiAsset_Core/issues/38) when it's ready.
 
 ### DigiAsset for Windows
 
@@ -85,6 +66,8 @@ from a ready-made copy of the blockchain, and keeps itself updated.
 More settings, several wallets and starting at boot: [Set up DigiAsset Core](docs/configuration.md).
 
 ## Upgrading to 1.0.0
+
+**1.0.0 is withdrawn, so please wait for the new version before upgrading.**
 
 Upgrade DigiByte Core to 9.26.7 first, then replace the program and start it from the same folder. If the log
 shows a `CRITICAL` message asking for a resync, follow the [upgrade guide](docs/upgrading.md).
